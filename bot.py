@@ -453,7 +453,7 @@ async def addfile_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"✅ File added to vault:\n• *Title:* {title}\n• *Link:* {link}",
         parse_mode="Markdown",
         disable_web_page_preview=True,
-    )
+        )
     # ==========================================
 # CALLBACK HANDLER
 # ==========================================
@@ -1006,10 +1006,226 @@ async def text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     text = (update.message.text or "").strip()
 
-    # User payment flow: amount -> TrxID
     if awaiting == "pay_amount":
         try:
             amt = float(text)
             if amt <= 0:
                 raise ValueError
-  
+        except ValueError:
+           if awaiting == "pay_amount":
+        try:
+            amt = float(text)
+            if amt <= 0:
+                raise ValueError
+        except ValueError:
+            await update.message.reply_text(
+                "⚠️ Enter a valid positive amount (e.g. `100`).",
+                parse_mode="Markdown",
+            )
+            return
+
+        context.user_data["pay_amount"] = amt
+        context.user_data["awaiting"] = "pay_trx"
+        await update.message.reply_text(
+            "🔖 Now send your *Transaction ID (TrxID)* (6–20 letters/numbers):",
+            parse_mode="Markdown",
+        )
+        return
+
+    if awaiting == "pay_trx":
+        clean_trx = text.upper()
+        if not validate_trx_id(clean_trx):
+            await update.message.reply_text(
+                "🚫 *Invalid TrxID!* Wrong/fake TrxID is blocked. Enter a valid 6–20 character TrxID:",
+                parse_mode="Markdown",
+            )
+            return
+
+        with get_conn() as conn:
+            dup = conn.execute(
+                "SELECT status FROM transactions WHERE trx_id = ?", (clean_trx,)
+            ).fetchone()
+            if dup:
+                await update.message.reply_text(
+                    f"🚫 *Duplicate / Blocked TrxID!* `{clean_trx}` (`{dup['status']}`) cannot be reused.",
+                    parse_mode="Markdown",
+                )
+                return
+
+            method = context.user_data.get("pay_method", "bKash")
+            amt = float(context.user_data.get("pay_amount", 0))
+            auto_ok = get_setting("auto_approve", "0") == "1"
+            status_val = "approved" if auto_ok else "pending"
+
+            conn.execute(
+                "INSERT INTO transactions (user_id, method, amount, trx_id, status) VALUES (?, ?, ?, ?, ?)",
+                (user.id, method, amt, clean_trx, status_val),
+            )
+            if auto_ok:
+                conn.execute(
+                    "UPDATE users SET balance = balance + ? WHERE user_id = ?",
+                    (amt, user.id),
+                )
+            conn.commit()
+
+        context.user_data.pop("awaiting", None)
+        context.user_data.pop("pay_amount", None)
+        context.user_data.pop("pay_method", None)
+
+        if auto_ok:
+            await update.message.reply_text(
+                f"✅ *Balance Added!* +{amt:.0f} BDT for TrxID `{clean_trx}`.",
+                parse_mode="Markdown",
+                reply_markup=user_menu(user.id == ADMIN_ID),
+            )
+        else:
+            await update.message.reply_text(
+                f"⏳ *Submitted for Verification!*\n"
+                f"TrxID `{clean_trx}` (`{amt:.0f} BDT`) is pending admin check. Wrong transactions will be rejected without key.",
+                parse_mode="Markdown",
+                reply_markup=user_menu(user.id == ADMIN_ID),
+            )
+            try:
+                await context.bot.send_message(
+                    chat_id=ADMIN_ID,
+                    text=(
+                        f"🔔 *New Payment Request*\n"
+                        f"• User: `{user.id}` (@{user.username or 'none'})\n"
+                        f"• Method: *{method}* | *{amt:.0f} BDT*\n"
+                        f"• TrxID: `{clean_trx}`\n\n"
+                        f"Open `/admin` -> *Pending Trx* to Approve or Reject."
+                    ),
+                    parse_mode="Markdown",
+                )
+            except Exception:
+                pass
+        return
+
+    if user.id != ADMIN_ID:
+        return
+
+    context.user_data.pop("awaiting", None)
+
+    if awaiting.startswith("add_keys:"):
+        tier = awaiting.split(":", 1)[1]
+        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+        added = 0
+        with get_conn() as conn:
+            for k in lines:
+                cur = conn.execute(
+                    "INSERT OR IGNORE INTO keys_stock (tier, key_value) VALUES (?, ?)",
+                    (tier, k),
+                )
+                if cur.rowcount > 0:
+                    added += 1
+            conn.commit()
+        await update.message.reply_text(
+            f"✅ Added *{added}* new key(s) to *{tier.upper()}*.",
+            reply_markup=admin_panel_menu(),
+            parse_mode="Markdown",
+        )
+        return
+
+    if awaiting == "add_balance":
+        parts = text.split()
+        if len(parts) != 2:
+            await update.message.reply_text(
+                "⚠️ Invalid format. Use: `USER_ID AMOUNT`",
+                reply_markup=admin_panel_menu(),
+                parse_mode="Markdown",
+            )
+            return
+        try:
+            uid = int(parts[0])
+            amt = float(parts[1])
+        except ValueError:
+            await update.message.reply_text(
+                "⚠️ Invalid numbers.",
+                reply_markup=admin_panel_menu(),
+            )
+            return
+
+        with get_conn() as conn:
+            cur = conn.execute(
+                "UPDATE users SET balance = balance + ? WHERE user_id = ?",
+                (amt, uid),
+            )
+            conn.commit()
+
+        if cur.rowcount == 0:
+            await update.message.reply_text(
+                f"⚠️ User `{uid}` not found.",
+                reply_markup=admin_panel_menu(),
+                parse_mode="Markdown",
+            )
+            return
+
+        await update.message.reply_text(
+            f"✅ Updated balance of user `{uid}` by *{amt:.0f} BDT*.",
+            reply_markup=admin_panel_menu(),
+            parse_mode="Markdown",
+        )
+        try:
+            await context.bot.send_message(
+                chat_id=uid,
+                text=f"💳 *{amt:.0f} BDT* has been updated on your balance!",
+                parse_mode="Markdown",
+            )
+        except Exception:
+            pass
+        return
+
+    if awaiting.startswith("cfg:"):
+        cfg_key = awaiting.split(":", 1)[1]
+        set_setting(cfg_key, text)
+        await update.message.reply_text(
+            f"✅ Updated *{cfg_key}* to `{text}`.",
+            reply_markup=admin_panel_menu(),
+            parse_mode="Markdown",
+        )
+        return
+
+    if awaiting == "broadcast":
+        with get_conn() as conn:
+            users = conn.execute("SELECT user_id FROM users").fetchall()
+
+        sent = 0
+        for row in users:
+            try:
+                await context.bot.send_message(
+                    chat_id=row["user_id"],
+                    text=text,
+                    parse_mode="Markdown",
+                )
+                sent += 1
+            except Exception:
+                pass
+
+        await update.message.reply_text(
+            f"📣 Broadcast sent to *{sent}* / *{len(users)}* user(s).",
+            reply_markup=admin_panel_menu(),
+            parse_mode="Markdown",
+        )
+
+
+# ==========================================
+# MAIN ENTRYPOINT
+# ==========================================
+def main():
+    init_db()
+    start_keep_alive_server()
+
+    app = Application.builder().token(BOT_TOKEN).build()
+    app.add_handler(CommandHandler("start", start_cmd))
+    app.add_handler(CommandHandler("admin", admin_cmd))
+    app.add_handler(CommandHandler("addfile", addfile_cmd))
+    app.add_handler(CallbackQueryHandler(button_handler))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, text_handler))
+
+    logger.info("Dolphin Full Control Bot is running...")
+    app.run_polling(allowed_updates=Update.ALL_TYPES)
+
+
+if __name__ == "__main__":
+    main()
+        
