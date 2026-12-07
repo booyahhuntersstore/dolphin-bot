@@ -126,9 +126,7 @@ def init_db():
                 "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v)
             )
         conn.commit()
-
-
-def get_setting(key, default=""):
+        def get_setting(key, default=""):
     with get_conn() as conn:
         row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
         return row["value"] if row else default
@@ -344,7 +342,9 @@ async def admin_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"• Pending Trx: *{pend_trx}* | Ref Bonus: *{get_setting('ref_bonus', '10')} BDT*"
     )
     await update.message.reply_text(txt, reply_markup=admin_panel_menu(), parse_mode="Markdown")
-    async def addfile_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+
+
+async def addfile_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     if not user or not update.message or user.id != ADMIN_ID:
         return
@@ -362,9 +362,7 @@ async def admin_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         conn.commit()
     await update.message.reply_text(f"✅ Added *{title}* to vault.", parse_mode="Markdown", disable_web_page_preview=True)
-
-
-async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     if not query:
         return
@@ -692,7 +690,7 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["awaiting"] = "broadcast"
         await safe_edit(query, "📣 Send broadcast message:", InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Cancel", callback_data="adm_panel")]]))
         return
-                        async def text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    async def text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     if not user or not update.message:
         return
