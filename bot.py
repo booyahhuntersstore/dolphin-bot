@@ -157,22 +157,7 @@ def get_or_create_user(user_id: int, username: str = "", ref_id: int = 0):
     return row
 
 
-class KeepAliveHandler(BaseHTTPRequestHandler):
-    def do_GET(self):
-        self.send_response(200)
-        self.send_header("Content-type", "text/plain; charset=utf-8")
-        self.end_headers()
-        self.wfile.write(b"OK")
-
-    def log_message(self, format, *args):
-        return
-
-
-def start_keep_alive_server():
-    server = HTTPServer(("0.0.0.0", PORT), KeepAliveHandler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    def main_menu_keyboard(user_id: int) -> InlineKeyboardMarkup:
+def main_menu_keyboard(user_id: int) -> InlineKeyboardMarkup:
     rows = [
         [
             InlineKeyboardButton("🛒 Buy Keys", callback_data="menu_shop"),
@@ -197,8 +182,7 @@ def back_keyboard(target: str = "main_menu") -> InlineKeyboardMarkup:
 
 
 def validate_trx_id(trx: str) -> bool:
-    clean = trx.strip().upper()
-    return bool(re.fullmatch(r"[A-Z0-9]{6,20}", clean))
+    return bool(re.fullmatch(r"[A-Z0-9]{6,20}", trx.strip().upper()))
 
 
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -215,15 +199,15 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
     get_or_create_user(user.id, user.username or "", ref_id)
 
-    caption = (
+    text = (
         f"✨ **LOW PRICE DOLPHIN — PREMIUM BOT**\n"
         f"━━━━━━━━━━━━━━━━━━━━\n"
         f"👋 Welcome, **{user.first_name}**!\n"
         f"🆔 Your ID: `{user.id}`\n\n"
-        f"Select an option below to continue:"
+        f"Select an option below:"
     )
     await update.message.reply_text(
-        text=caption,
+        text=text,
         parse_mode="Markdown",
         reply_markup=main_menu_keyboard(user.id),
     )
@@ -285,6 +269,23 @@ async def show_admin_panel(target_msg, edit: bool = True):
         await target_msg.edit_text(text=text, parse_mode="Markdown", reply_markup=kb)
     else:
         await target_msg.reply_text(text=text, parse_mode="Markdown", reply_markup=kb)
+
+
+class KeepAliveHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-type", "text/plain; charset=utf-8")
+        self.end_headers()
+        self.wfile.write(b"OK")
+
+    def log_message(self, format, *args):
+        return
+
+
+def start_keep_alive_server():
+    server = HTTPServer(("0.0.0.0", PORT), KeepAliveHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
     async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     if not query or not query.from_user or not query.message:
@@ -454,7 +455,6 @@ async def show_admin_panel(target_msg, edit: bool = True):
             reply_markup=back_keyboard("menu_deposit"),
         )
 
-    # Admin actions
     elif data == "admin_panel" and uid == ADMIN_ID:
         context.user_data.clear()
         await show_admin_panel(query.message, edit=True)
@@ -585,12 +585,12 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if step == "wait_amount":
         if not txt.isdigit() or int(txt) <= 0:
-            await update.message.reply_text("❌ Please enter a valid positive number (e.g. `120`).", parse_mode="Markdown")
+            await update.message.reply_text("❌ Enter a valid amount (e.g. `120`).", parse_mode="Markdown")
             return
         context.user_data["pay_amount"] = int(txt)
         context.user_data["step"] = "wait_trx"
         await update.message.reply_text(
-            "🔖 Now send your **Transaction ID (TrxID)** (letters & numbers, 6–20 chars):",
+            "🔖 Send your **Transaction ID (TrxID)** (6–20 letters/numbers):",
             parse_mode="Markdown",
         )
         return
@@ -599,7 +599,7 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         clean_trx = txt.upper()
         if not validate_trx_id(clean_trx):
             await update.message.reply_text(
-                "🚫 **Invalid TrxID Format!**\nFake/invalid TrxID is not allowed. Enter a valid 6–20 character TrxID:",
+                "🚫 **Invalid TrxID!** Fake/wrong TrxID is blocked. Enter a valid 6–20 char TrxID:",
                 parse_mode="Markdown",
             )
             return
@@ -611,7 +611,7 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if existing:
             conn.close()
             await update.message.reply_text(
-                f"🚫 **Duplicate / Blocked TrxID!**\n`{clean_trx}` has already been submitted (`{existing[0]}`). No balance or key issued.",
+                f"🚫 **Duplicate/Blocked TrxID!** `{clean_trx}` (`{existing[0]}`) cannot be reused.",
                 parse_mode="Markdown",
             )
             return
@@ -629,29 +629,26 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
             cur.execute("UPDATE users SET balance = balance + ? WHERE user_id = ?", (amount, uid))
         conn.commit()
         conn.close()
-
         context.user_data.clear()
 
         if auto_ok:
             await update.message.reply_text(
-                f"✅ **Auto Balance Added!**\n+{amount} BDT added for TrxID `{clean_trx}`.",
+                f"✅ **Balance Added!** +{amount} BDT for `{clean_trx}`.",
                 parse_mode="Markdown",
                 reply_markup=main_menu_keyboard(uid),
             )
         else:
             await update.message.reply_text(
-                f"⏳ **Submitted for Verification**\nTrxID `{clean_trx}` (`{amount} BDT`) is pending admin check. Wrong/fake TrxID will be rejected without key.",
+                f"⏳ **Pending Verification!** TrxID `{clean_trx}` (`{amount} BDT`) sent to admin. Wrong TrxID gets no key.",
                 parse_mode="Markdown",
                 reply_markup=main_menu_keyboard(uid),
             )
             await context.bot.send_message(
                 chat_id=ADMIN_ID,
                 text=(
-                    f"🔔 **NEW PAYMENT REQUEST**\n"
-                    f"👤 User: `{uid}`\n"
-                    f"💳 Method: **{method}** | **{amount} BDT**\n"
-                    f"🔖 TrxID: `{clean_trx}`\n\n"
-                    f"Use `/admin` -> **Pending Trx** to Approve or Reject."
+                    f"🔔 **NEW TRX REQUEST**\n"
+                    f"👤 User: `{uid}` | **{method}** | **{amount} BDT**\n"
+                    f"🔖 TrxID: `{clean_trx}`"
                 ),
                 parse_mode="Markdown",
             )
@@ -659,21 +656,20 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if uid == ADMIN_ID and step == "adm_bonus_val":
         if not txt.isdigit():
-            await update.message.reply_text("❌ Send a valid number.")
+            await update.message.reply_text("❌ Numbers only.")
             return
         set_setting("ref_bonus", txt)
         context.user_data.clear()
-        await update.message.reply_text(f"✅ Referral bonus set to **{txt} BDT**.", parse_mode="Markdown", reply_markup=main_menu_keyboard(uid))
+        await update.message.reply_text(f"✅ Referral bonus updated to **{txt} BDT**.", parse_mode="Markdown", reply_markup=main_menu_keyboard(uid))
         return
 
     if uid == ADMIN_ID and step == "adm_bal_input":
         parts = txt.split()
         if len(parts) != 2:
-            await update.message.reply_text("❌ Format: `USER_ID AMOUNT`", parse_mode="Markdown")
+            await update.message.reply_text("❌ Use: `USER_ID AMOUNT`", parse_mode="Markdown")
             return
         try:
-            t_uid = int(parts[0])
-            delta = int(parts[1])
+            t_uid, delta = int(parts[0]), int(parts[1])
         except ValueError:
             await update.message.reply_text("❌ Numbers only.")
             return
@@ -684,31 +680,30 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         conn.commit()
         conn.close()
         context.user_data.clear()
-        await update.message.reply_text(f"✅ Updated balance of `{t_uid}` by **{delta} BDT**.", parse_mode="Markdown", reply_markup=main_menu_keyboard(uid))
+        await update.message.reply_text(f"✅ Balance of `{t_uid}` changed by **{delta} BDT**.", parse_mode="Markdown", reply_markup=main_menu_keyboard(uid))
         return
 
     if uid == ADMIN_ID and step == "adm_key_input":
         parts = txt.split(maxsplit=1)
         if len(parts) != 2 or parts[0].lower() not in PLANS:
-            await update.message.reply_text("❌ Format: `1d KEY_CODE` (plans: 1d, 3d, 7d, 15d, 30d)", parse_mode="Markdown")
+            await update.message.reply_text("❌ Use: `1d KEY_VALUE` (1d, 3d, 7d, 15d, 30d)", parse_mode="Markdown")
             return
-        p_code = parts[0].lower()
-        k_val = parts[1].strip()
+        p_code, k_val = parts[0].lower(), parts[1].strip()
         conn = sqlite3.connect(DB_PATH)
         cur = conn.cursor()
         try:
             cur.execute("INSERT INTO keys_stock (plan_code, key_value, is_used) VALUES (?, ?, 0)", (p_code, k_val))
             conn.commit()
-            await update.message.reply_text(f"✅ Key added to `{p_code}` stock.", parse_mode="Markdown", reply_markup=main_menu_keyboard(uid))
+            await update.message.reply_text(f"✅ Added key to `{p_code}`.", parse_mode="Markdown", reply_markup=main_menu_keyboard(uid))
         except sqlite3.IntegrityError:
-            await update.message.reply_text("⚠️ That key already exists.")
+            await update.message.reply_text("⚠️ Key already exists.")
         finally:
             conn.close()
         context.user_data.clear()
         return
 
     await update.message.reply_text(
-        "👇 Please use the menu buttons or type `/start`.",
+        "👇 Choose an option or send `/start`.",
         parse_mode="Markdown",
         reply_markup=main_menu_keyboard(uid),
     )
@@ -717,7 +712,7 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
 def main():
     init_db()
     start_keep_alive_server()
-    print("LOW PRICE DOLPHIN Bot is live...", flush=True)
+    print("LOW PRICE DOLPHIN Bot running...", flush=True)
 
     app = Application.builder().token(BOT_TOKEN).build()
     app.add_handler(CommandHandler("start", start_command))
@@ -729,4 +724,4 @@ def main():
 
 if __name__ == "__main__":
     main()
-        
+    
