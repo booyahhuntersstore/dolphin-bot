@@ -126,7 +126,9 @@ def init_db():
                 "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v)
             )
         conn.commit()
-        def get_setting(key, default=""):
+
+
+def get_setting(key, default=""):
     with get_conn() as conn:
         row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
         return row["value"] if row else default
@@ -362,7 +364,9 @@ async def addfile_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         conn.commit()
     await update.message.reply_text(f"✅ Added *{title}* to vault.", parse_mode="Markdown", disable_web_page_preview=True)
-    async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+
+
+async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     if not query:
         return
@@ -541,156 +545,7 @@ async def addfile_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         for r in rows:
             kb = InlineKeyboardMarkup(
                 [
-                    [
-                        InlineKeyboardButton("✅ Approve", callback_data=f"trx_ok:{r['id']}"),
-                        InlineKeyboardButton("❌ Reject/Block", callback_data=f"trx_no:{r['id']}"),
-                    ]
-                ]
-            )
-            await query.message.reply_text(
-                f"🧾 *Trx #{r['id']}*\n• User: `{r['user_id']}`\n• {r['method']} | *{float(r['amount']):.0f} BDT*\n• TrxID: `{r['trx_id']}`",
-                parse_mode="Markdown",
-                reply_markup=kb,
-            )
-        return
-
-    if data.startswith("trx_ok:") or data.startswith("trx_no:"):
-        approved = data.startswith("trx_ok:")
-        row_id = int(data.split(":", 1)[1])
-        with get_conn() as conn:
-            r = conn.execute("SELECT user_id, amount, trx_id, status FROM transactions WHERE id = ?", (row_id,)).fetchone()
-            if not r or r["status"] != "pending":
-                await safe_edit(query, "⚠️ Already processed.")
-                return
-            t_uid, amt, trx_code = r["user_id"], float(r["amount"]), r["trx_id"]
-            if approved:
-                conn.execute("UPDATE transactions SET status = 'approved' WHERE id = ?", (row_id,))
-                conn.execute("UPDATE users SET balance = balance + ? WHERE user_id = ?", (amt, t_uid))
-                conn.commit()
-                await safe_edit(query, f"✅ Approved `{trx_code}` (+{amt:.0f} BDT).")
-                try:
-                    await context.bot.send_message(chat_id=t_uid, text=f"✅ Payment Approved! +{amt:.0f} BDT (`{trx_code}`).", parse_mode="Markdown")
-                except Exception:
-                    pass
-            else:
-                conn.execute("UPDATE transactions SET status = 'rejected' WHERE id = ?", (row_id,))
-                conn.commit()
-                await safe_edit(query, f"❌ Rejected & Blocked `{trx_code}`.")
-                try:
-                    await context.bot.send_message(chat_id=t_uid, text=f"❌ TrxID `{trx_code}` rejected. No balance/key given.", parse_mode="Markdown")
-                except Exception:
-                    pass
-        return
-
-    if data == "adm_addkeys":
-        kb = InlineKeyboardMarkup(
-            [
-                [
-                    InlineKeyboardButton("1d", callback_data="set_key_tier:1d"),
-                    InlineKeyboardButton("3d", callback_data="set_key_tier:3d"),
-                    InlineKeyboardButton("7d", callback_data="set_key_tier:7d"),
-                ],
-                [
-                    InlineKeyboardButton("15d", callback_data="set_key_tier:15d"),
-                    InlineKeyboardButton("30d", callback_data="set_key_tier:30d"),
-                ],
-                [InlineKeyboardButton("🔙 Admin Panel", callback_data="adm_panel")],
-            ]
-        )
-        await safe_edit(query, "➕ *Add Keys* — Select tier:", kb)
-        return
-
-    if data.startswith("set_key_tier:"):
-        tier = data.split(":", 1)[1]
-        context.user_data["awaiting"] = f"add_keys:{tier}"
-        await safe_edit(query, f"Send keys for *{tier.upper()}* (one per line):", InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Cancel", callback_data="adm_addkeys")]]))
-        return
-
-    if data == "adm_buyers":
-        with get_conn() as conn:
-            rows = conn.execute("SELECT tier, key_value, buyer_id FROM keys_stock WHERE is_sold = 1 ORDER BY id DESC LIMIT 15").fetchall()
-        kb = InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Admin Panel", callback_data="adm_panel")]])
-        if not rows:
-            await safe_edit(query, "📜 No sold keys yet.", kb)
-            return
-        await safe_edit(query, "📜 *Sold Keys*\n" + "\n".join(f"• `{r['key_value']}` | *{r['tier']}* | `{r['buyer_id']}`" for r in rows), kb)
-        return
-
-    if data == "adm_users":
-        with get_conn() as conn:
-            rows = conn.execute("SELECT user_id, first_name, balance FROM users ORDER BY joined_at DESC LIMIT 15").fetchall()
-        kb = InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Admin Panel", callback_data="adm_panel")]])
-        if not rows:
-            await safe_edit(query, "👥 No users yet.", kb)
-            return
-        await safe_edit(query, "👥 *Users*\n" + "\n".join(f"• `{r['user_id']}` — {r['first_name'] or 'User'} (*{float(r['balance']):.0f} BDT*)" for r in rows), kb)
-        return
-
-    if data == "adm_addfile_guide":
-        await safe_edit(query, "📁 Use: `/addfile Title | https://link | Note`", InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Admin Panel", callback_data="adm_panel")]]))
-        return
-
-    if data == "adm_delfile":
-        with get_conn() as conn:
-            files = conn.execute("SELECT id, title FROM files_vault ORDER BY id DESC LIMIT 15").fetchall()
-        rows = [[InlineKeyboardButton(f"🗑 #{f['id']} {f['title']}", callback_data=f"del_file_id:{f['id']}")] for f in files]
-        rows.append([InlineKeyboardButton("🔙 Admin Panel", callback_data="adm_panel")])
-        await safe_edit(query, "🗑 *Delete File*:", InlineKeyboardMarkup(rows))
-        return
-
-    if data.startswith("del_file_id:"):
-        fid = int(data.split(":", 1)[1])
-        with get_conn() as conn:
-            conn.execute("DELETE FROM files_vault WHERE id = ?", (fid,))
-            conn.commit()
-        await safe_edit(query, f"✅ Deleted file `#{fid}`.", InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Admin Panel", callback_data="adm_panel")]]))
-        return
-
-    if data == "adm_addbal":
-        context.user_data["awaiting"] = "add_balance"
-        await safe_edit(query, "💵 Send `USER_ID AMOUNT` (e.g. `123456789 200`):", InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Cancel", callback_data="adm_panel")]]))
-        return
-
-    if data == "adm_settings":
-        kb = InlineKeyboardMarkup(
-            [
-                [
-                    InlineKeyboardButton("1d", callback_data="set_cfg:price_1d"),
-                    InlineKeyboardButton("3d", callback_data="set_cfg:price_3d"),
-                    InlineKeyboardButton("7d", callback_data="set_cfg:price_7d"),
-                ],
-                [
-                    InlineKeyboardButton("15d", callback_data="set_cfg:price_15d"),
-                    InlineKeyboardButton("30d", callback_data="set_cfg:price_30d"),
-                    InlineKeyboardButton("Ref Bonus", callback_data="set_cfg:ref_bonus"),
-                ],
-                [
-                    InlineKeyboardButton("bKash", callback_data="set_cfg:bkash"),
-                    InlineKeyboardButton("Nagad", callback_data="set_cfg:nagad"),
-                ],
-                [InlineKeyboardButton("🔙 Admin Panel", callback_data="adm_panel")],
-            ]
-        )
-        txt = (
-            "⚙️ *Settings*\n"
-            f"• Prices: *{get_setting('price_1d')}* / *{get_setting('price_3d')}* / *{get_setting('price_7d')}* / *{get_setting('price_15d')}* / *{get_setting('price_30d')}*\n"
-            f"• Ref Bonus: *{get_setting('ref_bonus')} BDT*\n"
-            f"• bKash: `{get_setting('bkash')}` | Nagad: `{get_setting('nagad')}`"
-        )
-        await safe_edit(query, txt, kb)
-        return
-
-    if data.startswith("set_cfg:"):
-        k = data.split(":", 1)[1]
-        context.user_data["awaiting"] = f"cfg:{k}"
-        await safe_edit(query, f"Send new *{k}* (`{get_setting(k)}`):", InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Cancel", callback_data="adm_settings")]]))
-        return
-
-    if data == "adm_bcast":
-        context.user_data["awaiting"] = "broadcast"
-        await safe_edit(query, "📣 Send broadcast message:", InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Cancel", callback_data="adm_panel")]]))
-        return
-    async def text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+             async def text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     if not user or not update.message:
         return
@@ -835,4 +690,4 @@ def main():
 
 if __name__ == "__main__":
     main()
-    
+            
