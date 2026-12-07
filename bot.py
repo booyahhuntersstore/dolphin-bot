@@ -1,164 +1,278 @@
+import logging
+import os
 import sqlite3
-from datetime import datetime
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import (
-    ApplicationBuilder,
-    CommandHandler,
+    Application,
     CallbackQueryHandler,
-    MessageHandler,
+    CommandHandler,
     ContextTypes,
+    MessageHandler,
     filters,
 )
 
-# ================= BASIC CONFIG =================
-TOKEN = "9167807615:AAGoRUi1E_oPTb7gEf5SKbqsogwuYn7bZfo"
-ADMIN_ID = 7267150215
-BRAND_NAME = "DOLPHIN VIP HUB"
+# ==========================================
+# CONFIGURATION
+# ==========================================
+BOT_TOKEN = os.getenv("BOT_TOKEN", "9167807615:AAGoRUi1E_oPTb7gEf5SKbqsogwuYn7bZfo")
+ADMIN_ID = int(os.getenv("ADMIN_ID", "7267150215"))
+BRAND_NAME = "DOLPHIN FULL CONTROL"
+DB_NAME = "dolphin_full.db"
 
-# ================= DATABASE SETUP =================
-conn = sqlite3.connect("dolphin_full.db", check_same_thread=False)
-cursor = conn.cursor()
-
-cursor.execute("""
-CREATE TABLE IF NOT EXISTS users (
-    user_id INTEGER PRIMARY KEY,
-    username TEXT,
-    first_name TEXT,
-    balance REAL DEFAULT 0.0,
-    resets_left INTEGER DEFAULT 0,
-    referred_by INTEGER,
-    ref_count INTEGER DEFAULT 0,
-    keys_bought INTEGER DEFAULT 0,
-    joined_at TEXT
+logging.basicConfig(
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    level=logging.INFO,
 )
-""")
-
-cursor.execute("""
-CREATE TABLE IF NOT EXISTS key_stock (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    key_value TEXT UNIQUE,
-    status TEXT DEFAULT 'AVAILABLE',
-    assigned_to INTEGER,
-    assigned_at TEXT
-)
-""")
-
-cursor.execute("""
-CREATE TABLE IF NOT EXISTS files_vault (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    title TEXT,
-    file_id TEXT,
-    added_at TEXT
-)
-""")
-
-cursor.execute("""
-CREATE TABLE IF NOT EXISTS settings (
-    key TEXT PRIMARY KEY,
-    value TEXT
-)
-""")
-
-defaults = {
-    "bkash": "01326048602",
-    "nagad": "01302858682",
-    "pkg_price": "500",
-    "reset_price": "100",
-    "ref_bonus": "20",
-    "reset_limit_per_key": "2",
-}
-for k, v in defaults.items():
-    cursor.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v))
-conn.commit()
+logger = logging.getLogger(__name__)
 
 
-def get_set(key):
-    cursor.execute("SELECT value FROM settings WHERE key = ?", (key,))
-    row = cursor.fetchone()
-    return row[0] if row else ""
+# ==========================================
+# KEEP-ALIVE SERVER FOR RENDER FREE WEB SERVICE
+# ==========================================
+class HealthCheckHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-type", "text/plain; charset=utf-8")
+        self.end_headers()
+        self.wfile.write(b"Dolphin Full Control Bot is alive!")
+
+    def log_message(self, format, *args):
+        return
 
 
-def set_val(key, value):
-    cursor.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, str(value)))
-    conn.commit()
+def start_keep_alive_server():
+    port = int(os.getenv("PORT", "10000"))
+    server = HTTPServer(("0.0.0.0", port), HealthCheckHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    logger.info("Keep-alive server running on port %s", port)
 
 
-def now_str():
-    return datetime.now().strftime("%Y-%m-%d %H:%M")
+# ==========================================
+# DATABASE SETUP & HELPERS
+# ==========================================
+def get_conn():
+    conn = sqlite3.connect(DB_NAME, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db():
+    with get_conn() as conn:
+        cur = conn.cursor()
+
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS users (
+                user_id INTEGER PRIMARY KEY,
+                username TEXT,
+                first_name TEXT,
+                balance REAL DEFAULT 0.0,
+                ref_by INTEGER,
+                ref_count INTEGER DEFAULT 0,
+                joined_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS keys_stock (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                tier TEXT NOT NULL,
+                key_value TEXT UNIQUE NOT NULL,
+                is_sold INTEGER DEFAULT 0,
+                buyer_id INTEGER,
+                sold_at TIMESTAMP
+            )
+            """
+        )
+
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS files_vault (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                file_link TEXT NOT NULL,
+                description TEXT DEFAULT ''
+            )
+            """
+        )
+
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            )
+            """
+        )
+
+        defaults = {
+            "price_1d": "100",
+            "price_3d": "250",
+            "price_7d": "500",
+            "price_15d": "900",
+            "price_30d": "1500",
+            "ref_bonus": "10",
+            "bkash": "017XXXXXXXX",
+            "nagad": "018XXXXXXXX",
+            "support_link": "https://t.me/itzabdullah_82",
+        }
+        for k, v in defaults.items():
+            cur.execute(
+                "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)",
+                (k, v),
+            )
+
+        conn.commit()
+
+
+def get_setting(key, default=""):
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT value FROM settings WHERE key = ?", (key,)
+        ).fetchone()
+        return row["value"] if row else default
+
+
+def set_setting(key, value):
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (key, str(value)),
+        )
+        conn.commit()
 
 
 async def register_user(user, context: ContextTypes.DEFAULT_TYPE, ref_id=None):
-    if not user:
-        return False
-    uid = user.id
-    uname = user.username or "NoUsername"
-    fname = user.first_name or "User"
+    with get_conn() as conn:
+        cur = conn.cursor()
+        existing = cur.execute(
+            "SELECT user_id FROM users WHERE user_id = ?", (user.id,)
+        ).fetchone()
 
-    cursor.execute("SELECT user_id FROM users WHERE user_id = ?", (uid,))
-    exists = cursor.fetchone()
-    if not exists:
-        cursor.execute(
-            "INSERT INTO users (user_id, username, first_name, referred_by, joined_at) VALUES (?, ?, ?, ?, ?)",
-            (uid, uname, fname, ref_id, now_str()),
+        if existing:
+            cur.execute(
+                "UPDATE users SET username = ?, first_name = ? WHERE user_id = ?",
+                (user.username or "", user.first_name or "", user.id),
+            )
+            conn.commit()
+            return
+
+        valid_ref = None
+        if ref_id and ref_id != user.id:
+            ref_user = cur.execute(
+                "SELECT user_id FROM users WHERE user_id = ?", (ref_id,)
+            ).fetchone()
+            if ref_user:
+                valid_ref = ref_id
+
+        cur.execute(
+            "INSERT INTO users (user_id, username, first_name, ref_by) VALUES (?, ?, ?, ?)",
+            (user.id, user.username or "", user.first_name or "", valid_ref),
         )
-        bonus = float(get_set("ref_bonus") or 0)
-        if ref_id and ref_id != uid:
-            cursor.execute("SELECT user_id FROM users WHERE user_id = ?", (ref_id,))
-            if cursor.fetchone():
-                cursor.execute(
-                    "UPDATE users SET ref_count = ref_count + 1, balance = balance + ? WHERE user_id = ?",
-                    (bonus, ref_id),
-                )
-                try:
-                    await context.bot.send_message(
-                        chat_id=ref_id,
-                        text=f"🎉 New referral! {fname} ({uid}) joined. +{bonus} BDT bonus added.",
-                    )
-                except Exception:
-                    pass
+
+        bonus = float(get_setting("ref_bonus", "10"))
+        if valid_ref:
+            cur.execute(
+                "UPDATE users SET ref_count = ref_count + 1, balance = balance + ? WHERE user_id = ?",
+                (bonus, valid_ref),
+            )
+
         conn.commit()
+
+    if valid_ref:
+        bonus = get_setting("ref_bonus", "10")
         try:
             await context.bot.send_message(
-                chat_id=ADMIN_ID,
+                chat_id=valid_ref,
                 text=(
-                    f"🆕 ━━━ NEW USER JOINED ━━━ 🆕\n\n"
-                    f"👤 Name: {fname}\n"
-                    f"🔗 Username: @{uname}\n"
-                    f"🆔 ID: {uid}\n"
-                    f"🕒 Time: {now_str()}"
+                    f"🎉 *New Referral Bonus!*\n"
+                    f"User `{user.id}` joined using your referral link.\n"
+                    f"💰 Added: *{bonus} BDT*"
                 ),
+                parse_mode="Markdown",
             )
         except Exception:
             pass
-        return True
-    else:
-        cursor.execute("UPDATE users SET username = ?, first_name = ? WHERE user_id = ?", (uname, fname, uid))
-        conn.commit()
-        return False
+
+    try:
+        total_users = get_conn().execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
+        await context.bot.send_message(
+            chat_id=ADMIN_ID,
+            text=(
+                f"👤 *New User Joined*\n"
+                f"• Name: {user.first_name or 'N/A'}\n"
+                f"• Username: @{user.username if user.username else 'none'}\n"
+                f"• ID: `{user.id}`\n"
+                f"• Total Users: *{total_users}*"
+            ),
+            parse_mode="Markdown",
+        )
+    except Exception:
+        pass
 
 
+def get_stock_count(tier):
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) AS c FROM keys_stock WHERE tier = ? AND is_sold = 0",
+            (tier,),
+        ).fetchone()
+        return row["c"] if row else 0
+
+
+# ==========================================
+# MENUS & SAFE EDIT HELPER
+# ==========================================
 def user_menu(is_admin=False):
-    pkg_price = get_set("pkg_price")
-    reset_price = get_set("reset_price")
     rows = [
         [
-            InlineKeyboardButton(f"💎 Buy Key ({pkg_price}৳)", callback_data="u_buy_key"),
-            InlineKeyboardButton(f"🔄 Buy Reset ({reset_price}৳)", callback_data="u_buy_reset"),
+            InlineKeyboardButton("🔑 Buy Keys", callback_data="u_buy"),
+            InlineKeyboardButton("📂 File Vault", callback_data="u_files"),
         ],
         [
-            InlineKeyboardButton("💳 Deposit (bKash/Nagad)", callback_data="u_deposit"),
-            InlineKeyboardButton("📥 Files Vault", callback_data="u_files"),
+            InlineKeyboardButton("💳 Add Balance", callback_data="u_addbal"),
+            InlineKeyboardButton("👤 My Account", callback_data="u_acc"),
         ],
         [
-            InlineKeyboardButton("🔑 My Keys & Reset", callback_data="u_mykeys"),
-            InlineKeyboardButton("👤 My Profile", callback_data="u_profile"),
-        ],
-        [
-            InlineKeyboardButton("👥 Referral Link", callback_data="u_ref"),
+            InlineKeyboardButton("🎁 Referral Link", callback_data="u_ref"),
+            InlineKeyboardButton("📞 Support", callback_data="u_support"),
         ],
     ]
     if is_admin:
-        rows.append([InlineKeyboardButton("🛠️ Full Admin Control", callback_data="adm_panel")])
+        rows.append(
+            [InlineKeyboardButton("⚙️ Full Admin Control", callback_data="adm_panel")]
+        )
+    return InlineKeyboardMarkup(rows)
+
+
+def buy_tier_menu():
+    tiers = [
+        ("1d", "1 Day"),
+        ("3d", "3 Days"),
+        ("7d", "7 Days"),
+        ("15d", "15 Days"),
+        ("30d", "30 Days"),
+    ]
+    rows = []
+    for code, label in tiers:
+        price = get_setting(f"price_{code}", "0")
+        stock = get_stock_count(code)
+        status = f"Stock: {stock}" if stock > 0 else "Out of Stock"
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    f"🎟 {label} — {price} BDT ({status})",
+                    callback_data=f"buy_tier:{code}",
+                )
+            ]
+        )
+    rows.append([InlineKeyboardButton("🔙 Back to Menu", callback_data="u_home")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -166,39 +280,56 @@ def admin_panel_menu():
     rows = [
         [
             InlineKeyboardButton("➕ Add Keys", callback_data="adm_addkeys"),
-            InlineKeyboardButton("📊 Key Buyers List", callback_data="adm_buyers"),
+            InlineKeyboardButton("📜 Key Buyers List", callback_data="adm_buyers"),
         ],
         [
             InlineKeyboardButton("👥 Joined Users", callback_data="adm_users"),
             InlineKeyboardButton("📁 Add File Guide", callback_data="adm_addfile_guide"),
         ],
         [
-            InlineKeyboardButton("🗑️ Delete File", callback_data="adm_delfile"),
-            InlineKeyboardButton("💰 Add User Balance", callback_data="adm_addbal"),
+            InlineKeyboardButton("🗑 Delete File", callback_data="adm_delfile"),
+            InlineKeyboardButton("💵 Add User Balance", callback_data="adm_addbal"),
         ],
         [
             InlineKeyboardButton("⚙️ Prices & Numbers", callback_data="adm_settings"),
-            InlineKeyboardButton("📢 Broadcast", callback_data="adm_bcast"),
+            InlineKeyboardButton("📣 Broadcast", callback_data="adm_bcast"),
         ],
         [
-            InlineKeyboardButton("⬅️ Back to Bot Menu", callback_data="u_home"),
+            InlineKeyboardButton("🔙 Back to Bot Menu", callback_data="u_home"),
         ],
     ]
     return InlineKeyboardMarkup(rows)
-  async def safe_edit(query, text, markup=None):
+
+
+async def safe_edit(query, text, markup=None):
     try:
-        await query.edit_message_text(text=text, reply_markup=markup)
+        await query.edit_message_text(
+            text=text,
+            reply_markup=markup,
+            parse_mode="Markdown",
+            disable_web_page_preview=True,
+        )
     except Exception:
         try:
-            await query.message.reply_text(text=text, reply_markup=markup)
+            await query.message.reply_text(
+                text=text,
+                reply_markup=markup,
+                parse_mode="Markdown",
+                disable_web_page_preview=True,
+            )
         except Exception:
             pass
 
 
+# ==========================================
+# COMMANDS
+# ==========================================
 async def start_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     if not user or not update.message:
         return
+
+    context.user_data.clear()
     ref_id = None
     if context.args and context.args[0].startswith("ref_"):
         try:
@@ -207,433 +338,622 @@ async def start_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
             ref_id = None
 
     await register_user(user, context, ref_id)
+
     txt = (
-        f"✨━━━━━━━━━━━━━━━━━━✨\n"
-        f"      ⚡ {BRAND_NAME} ⚡\n"
-        f"✨━━━━━━━━━━━━━━━━━━✨\n\n"
-        f"👋 Welcome, {user.first_name}!\n"
-        f"🆔 Your ID: {user.id}\n\n"
-        f"Choose an option from the menu below:"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        f"⚡ *{BRAND_NAME}* ⚡\n"
+        "━━━━━━━━━━━━━━━━━━━━\n\n"
+        f"👋 Welcome, *{user.first_name or 'User'}*!\n"
+        f"🆔 Your ID: `{user.id}`\n\n"
+        "Choose an option from the menu below:"
     )
-    await update.message.reply_text(txt, reply_markup=user_menu(user.id == ADMIN_ID))
+    await update.message.reply_text(
+        txt,
+        reply_markup=user_menu(user.id == ADMIN_ID),
+        parse_mode="Markdown",
+    )
 
 
-async def user_button_logic(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def admin_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    if not user or not update.message:
+        return
+    if user.id != ADMIN_ID:
+        await update.message.reply_text("❌ Admin access only.")
+        return
+
+    context.user_data.clear()
+    with get_conn() as conn:
+        u_count = conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
+        avail_keys = conn.execute(
+            "SELECT COUNT(*) AS c FROM keys_stock WHERE is_sold = 0"
+        ).fetchone()["c"]
+        sold_keys = conn.execute(
+            "SELECT COUNT(*) AS c FROM keys_stock WHERE is_sold = 1"
+        ).fetchone()["c"]
+        f_count = conn.execute("SELECT COUNT(*) AS c FROM files_vault").fetchone()["c"]
+
+    txt = (
+        "🛠 *ADMIN CONTROL PANEL*\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        f"• Total Users: *{u_count}*\n"
+        f"• Available Keys: *{avail_keys}*\n"
+        f"• Sold Keys: *{sold_keys}*\n"
+        f"• Vault Files: *{f_count}*"
+    )
+    await update.message.reply_text(
+        txt, reply_markup=admin_panel_menu(), parse_mode="Markdown"
+    )
+
+
+async def addfile_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    if not user or not update.message or user.id != ADMIN_ID:
+        return
+
+    raw = update.message.text.replace("/addfile", "", 1).strip()
+    parts = [p.strip() for p in raw.split("|")]
+    if len(parts) < 2 or not parts[0] or not parts[1]:
+        await update.message.reply_text(
+            "⚠️ Format:\n`/addfile File Title | https://example.com/file | Optional note`",
+            parse_mode="Markdown",
+        )
+        return
+
+    title = parts[0]
+    link = parts[1]
+    desc = parts[2] if len(parts) > 2 else ""
+
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO files_vault (title, file_link, description) VALUES (?, ?, ?)",
+            (title, link, desc),
+        )
+        conn.commit()
+
+    await update.message.reply_text(
+        f"✅ File added to vault:\n• *Title:* {title}\n• *Link:* {link}",
+        parse_mode="Markdown",
+        disable_web_page_preview=True,
+        )
+    # ==========================================
+# CALLBACK HANDLER
+# ==========================================
+async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     if not query:
         return
     await query.answer()
+
     user = query.from_user
-    uid = user.id
-    await register_user(user, context)
-    is_admin = (uid == ADMIN_ID)
-    data = query.data
+    data = query.data or ""
+    is_admin = user.id == ADMIN_ID
 
     if data == "u_home":
-        txt = f"⚡ {BRAND_NAME}\n👋 Welcome, {user.first_name}! Select an option:"
+        context.user_data.clear()
+        txt = (
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            f"⚡ *{BRAND_NAME}* ⚡\n"
+            "━━━━━━━━━━━━━━━━━━━━\n\n"
+            f"👋 Welcome, *{user.first_name or 'User'}*!\n"
+            f"🆔 Your ID: `{user.id}`\n\n"
+            "Select an option below:"
+        )
         await safe_edit(query, txt, user_menu(is_admin))
+        return
 
-    elif data == "u_buy_key":
-        price = float(get_set("pkg_price") or 500)
-        res_add = int(get_set("reset_limit_per_key") or 2)
-        cursor.execute("SELECT balance, keys_bought, resets_left FROM users WHERE user_id = ?", (uid,))
-        bal, kb_cnt, r_left = cursor.fetchone()
-
-        if bal < price:
-            kb = InlineKeyboardMarkup([
-                [InlineKeyboardButton("💳 Deposit Now", callback_data="u_deposit")],
-                [InlineKeyboardButton("⬅️ Back", callback_data="u_home")],
-            ])
-            await safe_edit(query, f"❌ Insufficient balance!\nNeed: {price} BDT | Yours: {bal} BDT", kb)
-            return
-
-        cursor.execute("SELECT id, key_value FROM key_stock WHERE status = 'AVAILABLE' ORDER BY id ASC LIMIT 1")
-        key_row = cursor.fetchone()
-        if not key_row:
-            await safe_edit(query, "⚠️ Out of stock! No keys available right now. Contact admin.", user_menu(is_admin))
-            return
-
-        key_id, key_val = key_row
-        new_bal = bal - price
-        cursor.execute("UPDATE users SET balance = ?, keys_bought = ?, resets_left = ? WHERE user_id = ?", (new_bal, kb_cnt + 1, r_left + res_add, uid))
-        cursor.execute("UPDATE key_stock SET status = 'SOLD', assigned_to = ?, assigned_at = ? WHERE id = ?", (uid, now_str(), key_id))
-        conn.commit()
-
+    if data == "u_buy":
         await safe_edit(
             query,
-            f"🎉 ━━━ KEY PURCHASED ━━━ 🎉\n\n"
-            f"🔑 Your Key: {key_val}\n"
-            f"🔄 Resets Added: +{res_add}\n"
-            f"💰 Remaining Balance: {new_bal} BDT",
-            user_menu(is_admin),
+            "🔑 *Select Key Package*\n\nChoose your preferred duration:",
+            buy_tier_menu(),
         )
-        try:
-            await context.bot.send_message(
-                chat_id=ADMIN_ID,
-                text=f"🛒 Key Sold! User {uid} (@{user.username}) bought key: {key_val} for {price} BDT.",
+        return
+
+    if data.startswith("buy_tier:"):
+        tier = data.split(":", 1)[1]
+        price = float(get_setting(f"price_{tier}", "0"))
+
+        with get_conn() as conn:
+            u_row = conn.execute(
+                "SELECT balance FROM users WHERE user_id = ?", (user.id,)
+            ).fetchone()
+            bal = float(u_row["balance"]) if u_row else 0.0
+
+            if bal < price:
+                back = InlineKeyboardMarkup(
+                    [
+                        [InlineKeyboardButton("💳 Add Balance", callback_data="u_addbal")],
+                        [InlineKeyboardButton("🔙 Back", callback_data="u_buy")],
+                    ]
+                )
+                await safe_edit(
+                    query,
+                    f"❌ *Insufficient Balance!*\n\n"
+                    f"• Required: *{price:.0f} BDT*\n"
+                    f"• Your Balance: *{bal:.0f} BDT*",
+                    back,
+                )
+                return
+
+            key_row = conn.execute(
+                "SELECT id, key_value FROM keys_stock WHERE tier = ? AND is_sold = 0 ORDER BY id ASC LIMIT 1",
+                (tier,),
+            ).fetchone()
+
+            if not key_row:
+                back = InlineKeyboardMarkup(
+                    [[InlineKeyboardButton("🔙 Back", callback_data="u_buy")]]
+                )
+                await safe_edit(
+                    query,
+                    "⚠️ *Out of Stock!*\n\nKeys for this package are currently sold out.",
+                    back,
+                )
+                return
+
+            conn.execute(
+                "UPDATE users SET balance = balance - ? WHERE user_id = ?",
+                (price, user.id),
             )
-        except Exception:
-            pass
+            conn.execute(
+                "UPDATE keys_stock SET is_sold = 1, buyer_id = ?, sold_at = CURRENT_TIMESTAMP WHERE id = ?",
+                (user.id, key_row["id"]),
+            )
+            conn.commit()
 
-    elif data == "u_buy_reset":
-        r_price = float(get_set("reset_price") or 100)
-        cursor.execute("SELECT balance, resets_left FROM users WHERE user_id = ?", (uid,))
-        bal, r_left = cursor.fetchone()
-        if bal < r_price:
-            kb = InlineKeyboardMarkup([
-                [InlineKeyboardButton("💳 Deposit Now", callback_data="u_deposit")],
-                [InlineKeyboardButton("⬅️ Back", callback_data="u_home")],
-            ])
-            await safe_edit(query, f"❌ Insufficient balance!\nReset Price: {r_price} BDT | Yours: {bal} BDT", kb)
-            return
-
-        cursor.execute("UPDATE users SET balance = ?, resets_left = ? WHERE user_id = ?", (bal - r_price, r_left + 1, uid))
-        conn.commit()
+        back = InlineKeyboardMarkup(
+            [[InlineKeyboardButton("🔙 Main Menu", callback_data="u_home")]]
+        )
         await safe_edit(
             query,
-            f"✅ +1 Reset added!\n🔄 Total Resets Left: {r_left + 1}\n💰 Balance: {bal - r_price} BDT",
-            user_menu(is_admin),
+            f"✅ *Purchase Successful!*\n\n"
+            f"• Package: *{tier.upper()}*\n"
+            f"• Paid: *{price:.0f} BDT*\n"
+            f"• Key: `{key_row['key_value']}`",
+            back,
         )
 
-    elif data == "u_deposit":
-        bk = get_set("bkash")
-        ng = get_set("nagad")
-        txt = (
-            f"💳 ━━━ DEPOSIT BALANCE ━━━ 💳\n\n"
-            f"🔹 bKash (Send Money): {bk}\n"
-            f"🔸 Nagad (Send Money): {ng}\n\n"
-            f"Tap 'Submit TrxID' and send payment method, amount & TrxID."
-        )
-        kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton("✍️ Submit TrxID", callback_data="u_send_trx")],
-            [InlineKeyboardButton("⬅️ Back", callback_data="u_home")],
-        ])
-        await safe_edit(query, txt, kb)
-
-    elif data == "u_send_trx":
-        context.user_data["awaiting"] = "user_trx"
-        kb = InlineKeyboardMarkup([[InlineKeyboardButton("❌ Cancel", callback_data="u_deposit")]])
-        await safe_edit(query, "🧾 Send: Method Amount TrxID\nExample: bKash 500 TRX99A12B", kb)
-
-    elif data == "u_files":
-        cursor.execute("SELECT id, title, file_id FROM files_vault ORDER BY id DESC")
-        files = cursor.fetchall()
-        if not files:
-            await safe_edit(query, "📂 No files in vault yet.", user_menu(is_admin))
-            return
-        kb = []
-        for fid, title, _ in files[:15]:
-            kb.append([InlineKeyboardButton(f"📄 {title}", callback_data=f"dlfile_{fid}")])
-        kb.append([InlineKeyboardButton("⬅️ Back", callback_data="u_home")])
-        await safe_edit(query, "📥 ━━━ FILES VAULT ━━━ 📥\nTap a file to download:", InlineKeyboardMarkup(kb))
-
-    elif data.startswith("dlfile_"):
-        fid = int(data.replace("dlfile_", ""))
-        cursor.execute("SELECT title, file_id FROM files_vault WHERE id = ?", (fid,))
-        row = cursor.fetchone()
-        if row:
-            await query.message.reply_document(document=row[1], caption=f"📦 {row[0]}")
-        else:
-            await query.message.reply_text("❌ File not found.")
-
-    elif data == "u_mykeys":
-        cursor.execute("SELECT key_value, assigned_at FROM key_stock WHERE assigned_to = ? ORDER BY id DESC", (uid,))
-        my_keys = cursor.fetchall()
-        cursor.execute("SELECT resets_left FROM users WHERE user_id = ?", (uid,))
-        r_left = cursor.fetchone()[0]
-
-        key_lines = "\n".join([f"• {k} ({dt})" for k, dt in my_keys]) if my_keys else "No keys bought yet."
-        kb = [
-            [InlineKeyboardButton("🔄 Use 1 Reset Now", callback_data="u_use_reset")],
-            [InlineKeyboardButton("⬅️ Back", callback_data="u_home")],
-        ]
-        txt = (
-            f"🔑 ━━━ MY KEYS & RESETS ━━━ 🔑\n\n"
-            f"🔄 Resets Remaining: {r_left}\n\n"
-            f"📜 Purchased Keys:\n{key_lines}"
-        )
-        await safe_edit(query, txt, InlineKeyboardMarkup(kb))
-
-    elif data == "u_use_reset":
-        cursor.execute("SELECT resets_left FROM users WHERE user_id = ?", (uid,))
-        r_left = cursor.fetchone()[0]
-        if r_left <= 0:
-            await safe_edit(query, "❌ 0 resets left! Buy a reset pack first.", user_menu(is_admin))
-            return
-        cursor.execute("UPDATE users SET resets_left = ? WHERE user_id = ?", (r_left - 1, uid))
-        conn.commit()
-        await safe_edit(query, f"✅ 1 Reset used! Remaining resets: {r_left - 1}", user_menu(is_admin))
-        try:
-            await context.bot.send_message(chat_id=ADMIN_ID, text=f"🔄 Reset Alert: User {uid} used 1 reset. Left: {r_left - 1}.")
-        except Exception:
-            pass
-
-    elif data == "u_profile":
-        cursor.execute(
-            "SELECT balance, resets_left, ref_count, keys_bought, joined_at FROM users WHERE user_id = ?",
-            (uid,),
-        )
-        bal, r_left, refs, kb_cnt, j_at = cursor.fetchone()
-        txt = (
-            f"👤 ━━━ PROFILE ━━━ 👤\n\n"
-            f"🆔 ID: {uid}\n"
-            f"💰 Balance: {bal} BDT\n"
-            f"🔑 Keys Bought: {kb_cnt}\n"
-            f"🔄 Resets Left: {r_left}\n"
-            f"👥 Referrals: {refs}\n"
-            f"📅 Joined: {j_at}"
-        )
-        await safe_edit(query, txt, user_menu(is_admin))
-
-    elif data == "u_ref":
-        link = f"https://t.me/{context.bot.username}?start=ref_{uid}"
-        bonus = get_set("ref_bonus")
-        await safe_edit(
-            query,
-            f"👥 ━━━ REFERRAL ━━━ 👥\n\n"
-            f"🎁 Bonus per invite: {bonus} BDT\n"
-            f"🔗 Link:\n{link}",
-            user_menu(is_admin),
-  )
-      async def admin_button_logic(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    query = update.callback_query
-    if not query or query.from_user.id != ADMIN_ID:
-        return
-    await query.answer()
-    data = query.data
-
-    if data == "adm_panel":
-        cursor.execute("SELECT COUNT(*) FROM users")
-        u_cnt = cursor.fetchone()[0]
-        cursor.execute("SELECT COUNT(*) FROM key_stock WHERE status = 'AVAILABLE'")
-        avail_k = cursor.fetchone()[0]
-        cursor.execute("SELECT COUNT(*) FROM key_stock WHERE status = 'SOLD'")
-        sold_k = cursor.fetchone()[0]
-        cursor.execute("SELECT COUNT(*) FROM files_vault")
-        f_cnt = cursor.fetchone()[0]
-
-        txt = (
-            f"🛠️ ━━━ ADMIN DASHBOARD ━━━ 🛠️\n\n"
-            f"👥 Total Users: {u_cnt}\n"
-            f"🔑 Keys in Stock: {avail_k} | Sold: {sold_k}\n"
-            f"📁 Vault Files: {f_cnt}\n"
-            f"💳 bKash: {get_set('bkash')} | Nagad: {get_set('nagad')}\n"
-            f"💎 Key Price: {get_set('pkg_price')}৳ | Reset: {get_set('reset_price')}৳\n"
-            f"━━━━━━━━━━━━━━━━━━━━━━"
-        )
-        await safe_edit(query, txt, admin_panel_menu())
-
-    elif data == "adm_addkeys":
-        context.user_data["awaiting"] = "adm_addkeys"
-        kb = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Admin Panel", callback_data="adm_panel")]])
-        await safe_edit(query, "➕ Send keys (one per line or space separated):\nExample:\nKEY-111\nKEY-222", kb)
-
-    elif data == "adm_buyers":
-        cursor.execute("SELECT key_value, assigned_to, assigned_at FROM key_stock WHERE status = 'SOLD' ORDER BY id DESC LIMIT 15")
-        rows = cursor.fetchall()
-        if not rows:
-            await safe_edit(query, "📊 No keys sold yet.", admin_panel_menu())
-            return
-        lines = ["📊 ━━━ RECENT KEY BUYERS ━━━ 📊\n"]
-        for kv, buyer_id, dt in rows:
-            lines.append(f"• {kv} -> User {buyer_id} ({dt})")
-        await safe_edit(query, "\n".join(lines), admin_panel_menu())
-
-    elif data == "adm_users":
-        cursor.execute("SELECT user_id, first_name, username, balance, keys_bought FROM users ORDER BY user_id DESC LIMIT 15")
-        rows = cursor.fetchall()
-        if not rows:
-            await safe_edit(query, "👥 No users found.", admin_panel_menu())
-            return
-        lines = ["👥 ━━━ JOINED USERS (LAST 15) ━━━ 👥\n"]
-        for uid, fn, un, bal, kb_cnt in rows:
-            lines.append(f"• {fn} (@{un}) | ID: {uid} | Bal: {bal}৳ | Keys: {kb_cnt}")
-        await safe_edit(query, "\n".join(lines), admin_panel_menu())
-
-    elif data == "adm_addfile_guide":
-        txt = (
-            "📁 ━━━ HOW TO ADD FILE ━━━ 📁\n\n"
-            "Send any file/APK/ZIP to this bot, and in its caption or right after sending, reply to the file with:\n"
-            "/addfile File Title Here"
-        )
-        await safe_edit(query, txt, admin_panel_menu())
-
-    elif data == "adm_delfile":
-        cursor.execute("SELECT id, title FROM files_vault ORDER BY id DESC LIMIT 10")
-        rows = cursor.fetchall()
-        if not rows:
-            await safe_edit(query, "🗑️ No files to delete.", admin_panel_menu())
-            return
-        kb = [[InlineKeyboardButton(f"❌ Delete: {t}", callback_data=f"rmfile_{fid}")] for fid, t in rows]
-        kb.append([InlineKeyboardButton("⬅️ Admin Panel", callback_data="adm_panel")])
-        await safe_edit(query, "Select a file to delete:", InlineKeyboardMarkup(kb))
-
-    elif data.startswith("rmfile_"):
-        fid = int(data.replace("rmfile_", ""))
-        cursor.execute("DELETE FROM files_vault WHERE id = ?", (fid,))
-        conn.commit()
-        await safe_edit(query, "✅ File deleted from vault!", admin_panel_menu())
-
-    elif data == "adm_addbal":
-        context.user_data["awaiting"] = "adm_addbal"
-        kb = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Admin Panel", callback_data="adm_panel")]])
-        await safe_edit(query, "💰 Send: USER_ID AMOUNT\nExample: 7267150215 500", kb)
-
-    elif data == "adm_settings":
-        context.user_data["awaiting"] = "adm_settings"
-        kb = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Admin Panel", callback_data="adm_panel")]])
-        txt = (
-            "⚙️ ━━━ UPDATE SETTINGS ━━━ ⚙️\n\n"
-            "Send one line in this format:\n"
-            "bkash nagad key_price reset_price ref_bonus resets_per_key\n\n"
-            f"Current:\n{get_set('bkash')} {get_set('nagad')} {get_set('pkg_price')} {get_set('reset_price')} {get_set('ref_bonus')} {get_set('reset_limit_per_key')}"
-        )
-        await safe_edit(query, txt, kb)
-
-    elif data == "adm_bcast":
-        context.user_data["awaiting"] = "adm_bcast"
-        kb = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Admin Panel", callback_data="adm_panel")]])
-        await safe_edit(query, "📢 Send broadcast message for all users:", kb)
-      async def addfile_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not update.effective_user or not update.message:
-        return
-    if update.effective_user.id != ADMIN_ID:
-        return
-    rep = update.message.reply_to_message
-    doc = rep.document if (rep and rep.document) else update.message.document
-    if not doc:
-        await update.message.reply_text("⚠️ Reply to a file with: /addfile File Name")
-        return
-    title = " ".join(context.args) if context.args else (doc.file_name or "VIP File")
-    cursor.execute(
-        "INSERT INTO files_vault (title, file_id, added_at) VALUES (?, ?, ?)",
-        (title, doc.file_id, now_str()),
-    )
-    conn.commit()
-    await update.message.reply_text(f"✅ File added to vault: {title}", reply_markup=admin_panel_menu())
-
-
-async def admin_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not update.effective_user or not update.message:
-        return
-    await register_user(update.effective_user, context)
-    if update.effective_user.id != ADMIN_ID:
-        await update.message.reply_text("❌ Admin only.")
-        return
-    await update.message.reply_text("🛠️ Opening Admin Control Panel...", reply_markup=admin_panel_menu())
-
-
-async def text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    user = update.effective_user
-    if not user or not update.message:
-        return
-    uid = user.id
-    await register_user(user, context)
-    txt = update.message.text.strip()
-    mode = context.user_data.get("awaiting")
-    is_admin = (uid == ADMIN_ID)
-
-    if mode == "user_trx":
-        context.user_data["awaiting"] = None
-        await update.message.reply_text("✅ Payment info sent to admin!", reply_markup=user_menu(is_admin))
         try:
             await context.bot.send_message(
                 chat_id=ADMIN_ID,
                 text=(
-                    f"💳 ━━━ PAYMENT PROOF ━━━ 💳\n\n"
-                    f"👤 User: {user.first_name} (@{user.username})\n"
-                    f"🆔 ID: {uid}\n"
-                    f"📝 Details: {txt}\n\n"
-                    f"Tap /admin -> Add User Balance to credit {uid}."
+                    f"🛒 *Key Sold!*\n"
+                    f"• Buyer ID: `{user.id}` (@{user.username or 'none'})\n"
+                    f"• Tier: *{tier.upper()}*\n"
+                    f"• Amount: *{price:.0f} BDT*\n"
+                    f"• Key: `{key_row['key_value']}`"
                 ),
+                parse_mode="Markdown",
             )
         except Exception:
             pass
+        return
 
-    elif is_admin and mode == "adm_addkeys":
-        context.user_data["awaiting"] = None
-        raw_keys = txt.replace(",", "\n").split()
-        added = 0
-        for k in raw_keys:
-            k_clean = k.strip()
-            if k_clean:
-                try:
-                    cursor.execute("INSERT INTO key_stock (key_value, status) VALUES (?, 'AVAILABLE')", (k_clean,))
-                    added += 1
-                except sqlite3.IntegrityError:
-                    pass
-        conn.commit()
-        await update.message.reply_text(f"✅ {added} new key(s) added to stock!", reply_markup=admin_panel_menu())
+    if data == "u_files":
+        with get_conn() as conn:
+            files = conn.execute(
+                "SELECT id, title, file_link, description FROM files_vault ORDER BY id DESC"
+            ).fetchall()
 
-    elif is_admin and mode == "adm_addbal":
-        context.user_data["awaiting"] = None
-        try:
-            parts = txt.split()
-            target_id = int(parts[0])
-            amt = float(parts[1])
-            cursor.execute("SELECT user_id FROM users WHERE user_id = ?", (target_id,))
-            if not cursor.fetchone():
-                cursor.execute(
-                    "INSERT INTO users (user_id, username, first_name, joined_at) VALUES (?, 'User', 'User', ?)",
-                    (target_id, now_str()),
-                )
-            cursor.execute("UPDATE users SET balance = balance + ? WHERE user_id = ?", (amt, target_id))
+        back = InlineKeyboardMarkup(
+            [[InlineKeyboardButton("🔙 Main Menu", callback_data="u_home")]]
+        )
+        if not files:
+            await safe_edit(query, "📂 *File Vault*\n\nNo files available right now.", back)
+            return
+
+        lines = ["📂 *File Vault*\n"]
+        for f in files:
+            line = f"• *#{f['id']} {f['title']}*: [Download]({f['file_link']})"
+            if f["description"]:
+                line += f"\n  _{f['description']}_"
+            lines.append(line)
+
+        await safe_edit(query, "\n".join(lines), back)
+        return
+
+    if data == "u_addbal":
+        bkash = get_setting("bkash", "N/A")
+        nagad = get_setting("nagad", "N/A")
+        sup = get_setting("support_link", "https://t.me/itzabdullah_82")
+        back = InlineKeyboardMarkup(
+            [
+                [InlineKeyboardButton("📞 Send TrxID to Support", url=sup)],
+                [InlineKeyboardButton("🔙 Main Menu", callback_data="u_home")],
+            ]
+        )
+        txt = (
+            "💳 *Add Balance*\n\n"
+            f"• bKash (Send Money): `{bkash}`\n"
+            f"• Nagad (Send Money): `{nagad}`\n\n"
+            f"After sending payment, share your TrxID and User ID `{user.id}` with support."
+        )
+        await safe_edit(query, txt, back)
+        return
+
+    if data == "u_acc":
+        with get_conn() as conn:
+            row = conn.execute(
+                "SELECT balance, ref_count FROM users WHERE user_id = ?", (user.id,)
+            ).fetchone()
+            sold_count = conn.execute(
+                "SELECT COUNT(*) AS c FROM keys_stock WHERE buyer_id = ?", (user.id,)
+            ).fetchone()["c"]
+
+        bal = float(row["balance"]) if row else 0.0
+        refs = int(row["ref_count"]) if row else 0
+        back = InlineKeyboardMarkup(
+            [[InlineKeyboardButton("🔙 Main Menu", callback_data="u_home")]]
+        )
+        txt = (
+            "👤 *My Account*\n\n"
+            f"• User ID: `{user.id}`\n"
+            f"• Balance: *{bal:.0f} BDT*\n"
+            f"• Referrals: *{refs}*\n"
+            f"• Purchased Keys: *{sold_count}*"
+        )
+        await safe_edit(query, txt, back)
+        return
+
+    if data == "u_ref":
+        bot_username = context.bot.username or "Bot"
+        ref_link = f"https://t.me/{bot_username}?start=ref_{user.id}"
+        bonus = get_setting("ref_bonus", "10")
+        back = InlineKeyboardMarkup(
+            [[InlineKeyboardButton("🔙 Main Menu", callback_data="u_home")]]
+        )
+        txt = (
+            "🎁 *Referral Program*\n\n"
+            f"Earn *{bonus} BDT* for every valid new user who joins with your link!\n\n"
+            f"`{ref_link}`"
+        )
+        await safe_edit(query, txt, back)
+        return
+
+    if data == "u_support":
+        sup = get_setting("support_link", "https://t.me/itzabdullah_82")
+        kb = InlineKeyboardMarkup(
+            [
+                [InlineKeyboardButton("💬 Contact Support", url=sup)],
+                [InlineKeyboardButton("🔙 Main Menu", callback_data="u_home")],
+            ]
+        )
+        await safe_edit(query, "📞 *Support*\n\nClick below to reach support:", kb)
+        return
+
+    # ---------------- ADMIN ACTIONS ----------------
+    if not is_admin:
+        await safe_edit(query, "❌ Unauthorized.")
+        return
+
+    if data == "adm_panel":
+        context.user_data.clear()
+        await admin_cmd(update, context)
+        return
+
+    if data == "adm_addkeys":
+        kb = InlineKeyboardMarkup(
+            [
+                [
+                    InlineKeyboardButton("1d", callback_data="set_key_tier:1d"),
+                    InlineKeyboardButton("3d", callback_data="set_key_tier:3d"),
+                    InlineKeyboardButton("7d", callback_data="set_key_tier:7d"),
+                ],
+                [
+                    InlineKeyboardButton("15d", callback_data="set_key_tier:15d"),
+                    InlineKeyboardButton("30d", callback_data="set_key_tier:30d"),
+                ],
+                [InlineKeyboardButton("🔙 Admin Panel", callback_data="adm_panel")],
+            ]
+        )
+        await safe_edit(query, "➕ *Add Keys*\n\nSelect package tier:", kb)
+        return
+
+    if data.startswith("set_key_tier:"):
+        tier = data.split(":", 1)[1]
+        context.user_data["awaiting"] = f"add_keys:{tier}"
+        kb = InlineKeyboardMarkup(
+            [[InlineKeyboardButton("🔙 Cancel", callback_data="adm_addkeys")]]
+        )
+        await safe_edit(
+            query,
+            f"Send keys for *{tier.upper()}* (one key per line):",
+            kb,
+        )
+        return
+
+    if data == "adm_buyers":
+        with get_conn() as conn:
+            rows = conn.execute(
+                "SELECT tier, key_value, buyer_id, sold_at FROM keys_stock WHERE is_sold = 1 ORDER BY id DESC LIMIT 15"
+            ).fetchall()
+
+        kb = InlineKeyboardMarkup(
+            [[InlineKeyboardButton("🔙 Admin Panel", callback_data="adm_panel")]]
+        )
+        if not rows:
+            await safe_edit(query, "📜 *Key Buyers List*\n\nNo keys sold yet.", kb)
+            return
+
+        lines = ["📜 *Recent Key Buyers*\n"]
+        for r in rows:
+            lines.append(
+                f"• `{r['key_value']}` | *{r['tier']}* | User `{r['buyer_id']}`"
+            )
+        await safe_edit(query, "\n".join(lines), kb)
+        return
+
+    if data == "adm_users":
+        with get_conn() as conn:
+            rows = conn.execute(
+                "SELECT user_id, first_name, balance FROM users ORDER BY joined_at DESC LIMIT 15"
+            ).fetchall()
+
+        kb = InlineKeyboardMarkup(
+            [[InlineKeyboardButton("🔙 Admin Panel", callback_data="adm_panel")]]
+        )
+        if not rows:
+            await safe_edit(query, "👥 *Joined Users*\n\nNo users yet.", kb)
+            return
+
+        lines = ["👥 *Recent Joined Users*\n"]
+        for r in rows:
+            lines.append(
+                f"• `{r['user_id']}` — {r['first_name'] or 'User'} (*{float(r['balance']):.0f} BDT*)"
+            )
+        await safe_edit(query, "\n".join(lines), kb)
+        return
+
+    if data == "adm_addfile_guide":
+        kb = InlineKeyboardMarkup(
+            [[InlineKeyboardButton("🔙 Admin Panel", callback_data="adm_panel")]]
+        )
+        await safe_edit(
+            query,
+            "📁 *Add File to Vault*\n\nSend command:\n"
+            "`/addfile Title | https://link.com/file | Short note`",
+            kb,
+        )
+        return
+
+    if data == "adm_delfile":
+        with get_conn() as conn:
+            files = conn.execute(
+                "SELECT id, title FROM files_vault ORDER BY id DESC LIMIT 15"
+            ).fetchall()
+
+        rows = []
+        for f in files:
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        f"🗑 #{f['id']} {f['title']}",
+                        callback_data=f"del_file_id:{f['id']}",
+                    )
+                ]
+            )
+        rows.append([InlineKeyboardButton("🔙 Admin Panel", callback_data="adm_panel")])
+        await safe_edit(
+            query, "🗑 *Delete File*\n\nTap a file to remove:", InlineKeyboardMarkup(rows)
+        )
+        return
+
+    if data.startswith("del_file_id:"):
+        fid = int(data.split(":", 1)[1])
+        with get_conn() as conn:
+            conn.execute("DELETE FROM files_vault WHERE id = ?", (fid,))
             conn.commit()
-            await update.message.reply_text(f"✅ Added {amt} BDT to {target_id}.", reply_markup=admin_panel_menu())
-            try:
-                await context.bot.send_message(chat_id=target_id, text=f"💰 +{amt} BDT added to your balance!")
-            except Exception:
-                pass
-        except Exception:
-            await update.message.reply_text("❌ Format: USER_ID AMOUNT", reply_markup=admin_panel_menu())
+        kb = InlineKeyboardMarkup(
+            [[InlineKeyboardButton("🔙 Admin Panel", callback_data="adm_panel")]]
+        )
+        await safe_edit(query, f"✅ Deleted file `#{fid}`.", kb)
+        return
 
-    elif is_admin and mode == "adm_settings":
-        context.user_data["awaiting"] = None
-        try:
-            p = txt.split()
-            set_val("bkash", p[0])
-            set_val("nagad", p[1])
-            set_val("pkg_price", p[2])
-            set_val("reset_price", p[3])
-            set_val("ref_bonus", p[4])
-            set_val("reset_limit_per_key", p[5])
-            await update.message.reply_text("✅ All settings updated!", reply_markup=admin_panel_menu())
-        except Exception:
+    if data == "adm_addbal":
+        context.user_data["awaiting"] = "add_balance"
+        kb = InlineKeyboardMarkup(
+            [[InlineKeyboardButton("🔙 Cancel", callback_data="adm_panel")]]
+        )
+        await safe_edit(
+            query,
+            "💵 *Add User Balance*\n\nSend in format:\n`USER_ID AMOUNT`\nExample: `123456789 200`",
+            kb,
+        )
+        return
+
+    if data == "adm_settings":
+        kb = InlineKeyboardMarkup(
+            [
+                [
+                    InlineKeyboardButton("1d Price", callback_data="set_cfg:price_1d"),
+                    InlineKeyboardButton("3d Price", callback_data="set_cfg:price_3d"),
+                    InlineKeyboardButton("7d Price", callback_data="set_cfg:price_7d"),
+                ],
+                [
+                    InlineKeyboardButton("15d Price", callback_data="set_cfg:price_15d"),
+                    InlineKeyboardButton("30d Price", callback_data="set_cfg:price_30d"),
+                    InlineKeyboardButton("Ref Bonus", callback_data="set_cfg:ref_bonus"),
+                ],
+                [
+                    InlineKeyboardButton("bKash", callback_data="set_cfg:bkash"),
+                    InlineKeyboardButton("Nagad", callback_data="set_cfg:nagad"),
+                ],
+                [InlineKeyboardButton("🔙 Admin Panel", callback_data="adm_panel")],
+            ]
+        )
+        txt = (
+            "⚙️ *Current Settings*\n\n"
+            f"• 1d / 3d / 7d: *{get_setting('price_1d')}* / *{get_setting('price_3d')}* / *{get_setting('price_7d')}* BDT\n"
+            f"• 15d / 30d: *{get_setting('price_15d')}* / *{get_setting('price_30d')}* BDT\n"
+            f"• Ref Bonus: *{get_setting('ref_bonus')}* BDT\n"
+            f"• bKash: `{get_setting('bkash')}`\n"
+            f"• Nagad: `{get_setting('nagad')}`"
+        )
+        await safe_edit(query, txt, kb)
+        return
+
+    if data.startswith("set_cfg:"):
+        cfg_key = data.split(":", 1)[1]
+        context.user_data["awaiting"] = f"cfg:{cfg_key}"
+        kb = InlineKeyboardMarkup(
+            [[InlineKeyboardButton("🔙 Cancel", callback_data="adm_settings")]]
+        )
+        await safe_edit(
+            query,
+            f"Send new value for *{cfg_key}* (current: `{get_setting(cfg_key)}`):",
+            kb,
+        )
+        return
+
+    if data == "adm_bcast":
+        context.user_data["awaiting"] = "broadcast"
+        kb = InlineKeyboardMarkup(
+            [[InlineKeyboardButton("🔙 Cancel", callback_data="adm_panel")]]
+        )
+        await safe_edit(
+            query,
+            "📣 *Broadcast*\n\nSend the message to broadcast to all users:",
+            kb,
+        )
+        return
+
+
+# ==========================================
+# TEXT INPUT HANDLER FOR ADMIN FLOWS
+# ==========================================
+async def text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    if not user or not update.message or user.id != ADMIN_ID:
+        return
+
+    awaiting = context.user_data.get("awaiting")
+    if not awaiting:
+        return
+
+    text = (update.message.text or "").strip()
+    context.user_data.pop("awaiting", None)
+
+    if awaiting.startswith("add_keys:"):
+        tier = awaiting.split(":", 1)[1]
+        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+        added = 0
+        with get_conn() as conn:
+            for k in lines:
+                cur = conn.execute(
+                    "INSERT OR IGNORE INTO keys_stock (tier, key_value) VALUES (?, ?)",
+                    (tier, k),
+                )
+                if cur.rowcount > 0:
+                    added += 1
+            conn.commit()
+        await update.message.reply_text(
+            f"✅ Added *{added}* new key(s) to *{tier.upper()}*.",
+            reply_markup=admin_panel_menu(),
+            parse_mode="Markdown",
+        )
+        return
+
+    if awaiting == "add_balance":
+        parts = text.split()
+        if len(parts) != 2:
             await update.message.reply_text(
-                "❌ Format: bkash nagad key_price reset_price ref_bonus resets_per_key",
+                "⚠️ Invalid format. Use: `USER_ID AMOUNT`",
+                reply_markup=admin_panel_menu(),
+                parse_mode="Markdown",
+            )
+            return
+        try:
+            uid = int(parts[0])
+            amt = float(parts[1])
+        except ValueError:
+            await update.message.reply_text(
+                "⚠️ Invalid numbers.",
                 reply_markup=admin_panel_menu(),
             )
+            return
 
-    elif is_admin and mode == "adm_bcast":
-        context.user_data["awaiting"] = None
-        cursor.execute("SELECT user_id FROM users")
-        all_u = cursor.fetchall()
+        with get_conn() as conn:
+            cur = conn.execute(
+                "UPDATE users SET balance = balance + ? WHERE user_id = ?",
+                (amt, uid),
+            )
+            conn.commit()
+
+        if cur.rowcount == 0:
+            await update.message.reply_text(
+                f"⚠️ User `{uid}` not found.",
+                reply_markup=admin_panel_menu(),
+                parse_mode="Markdown",
+            )
+            return
+
+        await update.message.reply_text(
+            f"✅ Added *{amt:.0f} BDT* to user `{uid}`.",
+            reply_markup=admin_panel_menu(),
+            parse_mode="Markdown",
+        )
+        try:
+            await context.bot.send_message(
+                chat_id=uid,
+                text=f"💳 *{amt:.0f} BDT* has been added to your balance!",
+                parse_mode="Markdown",
+            )
+        except Exception:
+            pass
+        return
+
+    if awaiting.startswith("cfg:"):
+        cfg_key = awaiting.split(":", 1)[1]
+        set_setting(cfg_key, text)
+        await update.message.reply_text(
+            f"✅ Updated *{cfg_key}* to `{text}`.",
+            reply_markup=admin_panel_menu(),
+            parse_mode="Markdown",
+        )
+        return
+
+    if awaiting == "broadcast":
+        with get_conn() as conn:
+            users = conn.execute("SELECT user_id FROM users").fetchall()
+
         sent = 0
-        for (target_u,) in all_u:
+        for row in users:
             try:
-                await context.bot.send_message(chat_id=target_u, text=f"📢 ━━━ ANNOUNCEMENT ━━━ 📢\n\n{txt}")
+                await context.bot.send_message(
+                    chat_id=row["user_id"],
+                    text=text,
+                    parse_mode="Markdown",
+                )
                 sent += 1
             except Exception:
                 pass
-        await update.message.reply_text(f"✅ Broadcast sent to {sent} user(s).", reply_markup=admin_panel_menu())
+
+        await update.message.reply_text(
+            f"📣 Broadcast sent to *{sent}* / *{len(users)}* user(s).",
+            reply_markup=admin_panel_menu(),
+            parse_mode="Markdown",
+        )
 
 
-async def route_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.callback_query and update.callback_query.data.startswith("adm_") or (
-        update.callback_query and update.callback_query.data.startswith("rmfile_")
-    ):
-        await admin_button_logic(update, context)
-    else:
-        await user_button_logic(update, context)
+# ==========================================
+# MAIN ENTRYPOINT
+# ==========================================
+def main():
+    init_db()
+    start_keep_alive_server()
 
-
-if __name__ == "__main__":
-    app = ApplicationBuilder().token(TOKEN).build()
+    app = Application.builder().token(BOT_TOKEN).build()
     app.add_handler(CommandHandler("start", start_cmd))
     app.add_handler(CommandHandler("admin", admin_cmd))
     app.add_handler(CommandHandler("addfile", addfile_cmd))
-    app.add_handler(CallbackQueryHandler(route_callbacks))
+    app.add_handler(CallbackQueryHandler(button_handler))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, text_handler))
-    print("Dolphin Full Control Bot is running...")
-    app.run_polling()
-      
+
+    logger.info("Dolphin Full Control Bot is running...")
+    app.run_polling(allowed_updates=Update.ALL_TYPES)
+
+
+if __name__ == "__main__":
+    main()
+    
