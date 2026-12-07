@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 import sqlite3
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -18,7 +19,7 @@ from telegram.ext import (
 # ==========================================
 BOT_TOKEN = os.getenv("BOT_TOKEN", "9167807615:AAGoRUi1E_oPTb7gEf5SKbqsogwuYn7bZfo")
 ADMIN_ID = int(os.getenv("ADMIN_ID", "7267150215"))
-BRAND_NAME = "DOLPHIN FULL CONTROL"
+BRAND_NAME = "LOW PRICE DOLPHIN"
 DB_NAME = "dolphin_full.db"
 
 logging.basicConfig(
@@ -103,6 +104,20 @@ def init_db():
 
         cur.execute(
             """
+            CREATE TABLE IF NOT EXISTS transactions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                method TEXT NOT NULL,
+                amount REAL NOT NULL,
+                trx_id TEXT UNIQUE NOT NULL,
+                status TEXT DEFAULT 'pending',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+
+        cur.execute(
+            """
             CREATE TABLE IF NOT EXISTS settings (
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
@@ -116,7 +131,9 @@ def init_db():
             "price_7d": "500",
             "price_15d": "900",
             "price_30d": "1500",
+            "ref_enabled": "1",
             "ref_bonus": "10",
+            "auto_approve": "0",
             "bkash": "017XXXXXXXX",
             "nagad": "018XXXXXXXX",
             "support_link": "https://t.me/itzabdullah_82",
@@ -148,7 +165,15 @@ def set_setting(key, value):
         conn.commit()
 
 
+def validate_trx_id(trx: str) -> bool:
+    return bool(re.fullmatch(r"[A-Z0-9]{6,20}", trx.strip().upper()))
+
+
 async def register_user(user, context: ContextTypes.DEFAULT_TYPE, ref_id=None):
+    valid_ref = None
+    bonus_added = 0.0
+    is_new = False
+
     with get_conn() as conn:
         cur = conn.cursor()
         existing = cur.execute(
@@ -163,7 +188,7 @@ async def register_user(user, context: ContextTypes.DEFAULT_TYPE, ref_id=None):
             conn.commit()
             return
 
-        valid_ref = None
+        is_new = True
         if ref_id and ref_id != user.id:
             ref_user = cur.execute(
                 "SELECT user_id FROM users WHERE user_id = ?", (ref_id,)
@@ -176,45 +201,48 @@ async def register_user(user, context: ContextTypes.DEFAULT_TYPE, ref_id=None):
             (user.id, user.username or "", user.first_name or "", valid_ref),
         )
 
-        bonus = float(get_setting("ref_bonus", "10"))
-        if valid_ref:
+        ref_enabled = get_setting("ref_enabled", "1") == "1"
+        bonus_val = float(get_setting("ref_bonus", "10") or "0")
+        if valid_ref and ref_enabled and bonus_val > 0:
+            bonus_added = bonus_val
             cur.execute(
                 "UPDATE users SET ref_count = ref_count + 1, balance = balance + ? WHERE user_id = ?",
-                (bonus, valid_ref),
+                (bonus_added, valid_ref),
             )
 
         conn.commit()
 
-    if valid_ref:
-        bonus = get_setting("ref_bonus", "10")
+    if valid_ref and bonus_added > 0:
         try:
             await context.bot.send_message(
                 chat_id=valid_ref,
                 text=(
                     f"🎉 *New Referral Bonus!*\n"
-                    f"User `{user.id}` joined using your referral link.\n"
-                    f"💰 Added: *{bonus} BDT*"
+                    f"━━━━━━━━━━━━━━━━━━━━\n"
+                    f"👤 User `{user.id}` joined via your referral link.\n"
+                    f"💰 Added: *{bonus_added:.0f} BDT*"
                 ),
                 parse_mode="Markdown",
             )
         except Exception:
             pass
 
-    try:
-        total_users = get_conn().execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
-        await context.bot.send_message(
-            chat_id=ADMIN_ID,
-            text=(
-                f"👤 *New User Joined*\n"
-                f"• Name: {user.first_name or 'N/A'}\n"
-                f"• Username: @{user.username if user.username else 'none'}\n"
-                f"• ID: `{user.id}`\n"
-                f"• Total Users: *{total_users}*"
-            ),
-            parse_mode="Markdown",
-        )
-    except Exception:
-        pass
+    if is_new:
+        try:
+            total_users = get_conn().execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
+            await context.bot.send_message(
+                chat_id=ADMIN_ID,
+                text=(
+                    f"✨ *New User Joined*\n"
+                    f"• Name: {user.first_name or 'N/A'}\n"
+                    f"• Username: @{user.username if user.username else 'none'}\n"
+                    f"• ID: `{user.id}`\n"
+                    f"• Total Users: *{total_users}*"
+                ),
+                parse_mode="Markdown",
+            )
+        except Exception:
+            pass
 
 
 def get_stock_count(tier):
@@ -253,11 +281,11 @@ def user_menu(is_admin=False):
 
 def buy_tier_menu():
     tiers = [
-        ("1d", "1 Day"),
-        ("3d", "3 Days"),
-        ("7d", "7 Days"),
-        ("15d", "15 Days"),
-        ("30d", "30 Days"),
+        ("1d", "⚡ 1 Day"),
+        ("3d", "🔥 3 Days"),
+        ("7d", "💎 7 Days"),
+        ("15d", "👑 15 Days"),
+        ("30d", "🚀 30 Days"),
     ]
     rows = []
     for code, label in tiers:
@@ -267,7 +295,7 @@ def buy_tier_menu():
         rows.append(
             [
                 InlineKeyboardButton(
-                    f"🎟 {label} — {price} BDT ({status})",
+                    f"{label} — {price} BDT ({status})",
                     callback_data=f"buy_tier:{code}",
                 )
             ]
@@ -277,24 +305,31 @@ def buy_tier_menu():
 
 
 def admin_panel_menu():
+    ref_state = "🟢 ON" if get_setting("ref_enabled", "1") == "1" else "🔴 OFF"
+    pay_state = "⚡ AUTO" if get_setting("auto_approve", "0") == "1" else "🛡 MANUAL"
     rows = [
         [
             InlineKeyboardButton("➕ Add Keys", callback_data="adm_addkeys"),
-            InlineKeyboardButton("📜 Key Buyers List", callback_data="adm_buyers"),
+            InlineKeyboardButton("🧾 Pending Trx", callback_data="adm_pending"),
         ],
         [
+            InlineKeyboardButton("📜 Key Buyers List", callback_data="adm_buyers"),
             InlineKeyboardButton("👥 Joined Users", callback_data="adm_users"),
+        ],
+        [
+            InlineKeyboardButton(f"🎁 Ref: {ref_state}", callback_data="adm_tog_ref"),
+            InlineKeyboardButton(f"💳 Pay: {pay_state}", callback_data="adm_tog_pay"),
+        ],
+        [
+            InlineKeyboardButton("💵 Add User Balance", callback_data="adm_addbal"),
             InlineKeyboardButton("📁 Add File Guide", callback_data="adm_addfile_guide"),
         ],
         [
             InlineKeyboardButton("🗑 Delete File", callback_data="adm_delfile"),
-            InlineKeyboardButton("💵 Add User Balance", callback_data="adm_addbal"),
-        ],
-        [
             InlineKeyboardButton("⚙️ Prices & Numbers", callback_data="adm_settings"),
-            InlineKeyboardButton("📣 Broadcast", callback_data="adm_bcast"),
         ],
         [
+            InlineKeyboardButton("📣 Broadcast", callback_data="adm_bcast"),
             InlineKeyboardButton("🔙 Back to Bot Menu", callback_data="u_home"),
         ],
     ]
@@ -341,11 +376,11 @@ async def start_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     txt = (
         "━━━━━━━━━━━━━━━━━━━━\n"
-        f"⚡ *{BRAND_NAME}* ⚡\n"
+        f"🌊 *{BRAND_NAME}* 🌊\n"
         "━━━━━━━━━━━━━━━━━━━━\n\n"
         f"👋 Welcome, *{user.first_name or 'User'}*!\n"
         f"🆔 Your ID: `{user.id}`\n\n"
-        "Choose an option from the menu below:"
+        "Select an option from the menu below:"
     )
     await update.message.reply_text(
         txt,
@@ -371,7 +406,9 @@ async def admin_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         sold_keys = conn.execute(
             "SELECT COUNT(*) AS c FROM keys_stock WHERE is_sold = 1"
         ).fetchone()["c"]
-        f_count = conn.execute("SELECT COUNT(*) AS c FROM files_vault").fetchone()["c"]
+        pend_trx = conn.execute(
+            "SELECT COUNT(*) AS c FROM transactions WHERE status = 'pending'"
+        ).fetchone()["c"]
 
     txt = (
         "🛠 *ADMIN CONTROL PANEL*\n"
@@ -379,7 +416,8 @@ async def admin_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"• Total Users: *{u_count}*\n"
         f"• Available Keys: *{avail_keys}*\n"
         f"• Sold Keys: *{sold_keys}*\n"
-        f"• Vault Files: *{f_count}*"
+        f"• Pending Trx: *{pend_trx}*\n"
+        f"• Ref Bonus: *{get_setting('ref_bonus', '10')} BDT*"
     )
     await update.message.reply_text(
         txt, reply_markup=admin_panel_menu(), parse_mode="Markdown"
@@ -415,7 +453,7 @@ async def addfile_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"✅ File added to vault:\n• *Title:* {title}\n• *Link:* {link}",
         parse_mode="Markdown",
         disable_web_page_preview=True,
-        )
+    )
     # ==========================================
 # CALLBACK HANDLER
 # ==========================================
@@ -433,7 +471,7 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data.clear()
         txt = (
             "━━━━━━━━━━━━━━━━━━━━\n"
-            f"⚡ *{BRAND_NAME}* ⚡\n"
+            f"🌊 *{BRAND_NAME}* 🌊\n"
             "━━━━━━━━━━━━━━━━━━━━\n\n"
             f"👋 Welcome, *{user.first_name or 'User'}*!\n"
             f"🆔 Your ID: `{user.id}`\n\n"
@@ -445,7 +483,7 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if data == "u_buy":
         await safe_edit(
             query,
-            "🔑 *Select Key Package*\n\nChoose your preferred duration:",
+            "🔑 *Select Key Package*\n━━━━━━━━━━━━━━━━━━━━\nChoose your preferred duration:",
             buy_tier_menu(),
         )
         return
@@ -507,7 +545,8 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         await safe_edit(
             query,
-            f"✅ *Purchase Successful!*\n\n"
+            f"✅ *Purchase Successful!*\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
             f"• Package: *{tier.upper()}*\n"
             f"• Paid: *{price:.0f} BDT*\n"
             f"• Key: `{key_row['key_value']}`",
@@ -543,7 +582,7 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await safe_edit(query, "📂 *File Vault*\n\nNo files available right now.", back)
             return
 
-        lines = ["📂 *File Vault*\n"]
+        lines = ["📂 *File Vault*\n━━━━━━━━━━━━━━━━━━━━"]
         for f in files:
             line = f"• *#{f['id']} {f['title']}*: [Download]({f['file_link']})"
             if f["description"]:
@@ -554,22 +593,38 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if data == "u_addbal":
-        bkash = get_setting("bkash", "N/A")
-        nagad = get_setting("nagad", "N/A")
-        sup = get_setting("support_link", "https://t.me/itzabdullah_82")
-        back = InlineKeyboardMarkup(
+        kb = InlineKeyboardMarkup(
             [
-                [InlineKeyboardButton("📞 Send TrxID to Support", url=sup)],
+                [
+                    InlineKeyboardButton("📲 bKash", callback_data="pay_method:bKash"),
+                    InlineKeyboardButton("📲 Nagad", callback_data="pay_method:Nagad"),
+                ],
                 [InlineKeyboardButton("🔙 Main Menu", callback_data="u_home")],
             ]
         )
-        txt = (
-            "💳 *Add Balance*\n\n"
-            f"• bKash (Send Money): `{bkash}`\n"
-            f"• Nagad (Send Money): `{nagad}`\n\n"
-            f"After sending payment, share your TrxID and User ID `{user.id}` with support."
+        await safe_edit(
+            query,
+            "💳 *Add Balance*\n━━━━━━━━━━━━━━━━━━━━\nSelect your payment method:",
+            kb,
         )
-        await safe_edit(query, txt, back)
+        return
+
+    if data.startswith("pay_method:"):
+        method = data.split(":", 1)[1]
+        num = get_setting("bkash", "N/A") if method == "bKash" else get_setting("nagad", "N/A")
+        context.user_data["awaiting"] = "pay_amount"
+        context.user_data["pay_method"] = method
+        kb = InlineKeyboardMarkup(
+            [[InlineKeyboardButton("🔙 Cancel", callback_data="u_addbal")]]
+        )
+        await safe_edit(
+            query,
+            f"📲 *{method} Send Money*\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"• Number: `{num}`\n\n"
+            f"✍️ Send the *amount (BDT)* you sent (e.g. `100`):",
+            kb,
+        )
         return
 
     if data == "u_acc":
@@ -587,7 +642,8 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             [[InlineKeyboardButton("🔙 Main Menu", callback_data="u_home")]]
         )
         txt = (
-            "👤 *My Account*\n\n"
+            "👤 *My Account*\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
             f"• User ID: `{user.id}`\n"
             f"• Balance: *{bal:.0f} BDT*\n"
             f"• Referrals: *{refs}*\n"
@@ -599,14 +655,17 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if data == "u_ref":
         bot_username = context.bot.username or "Bot"
         ref_link = f"https://t.me/{bot_username}?start=ref_{user.id}"
+        enabled = get_setting("ref_enabled", "1") == "1"
         bonus = get_setting("ref_bonus", "10")
+        status_txt = f"🟢 Active (*{bonus} BDT* / referral)" if enabled else "🔴 Disabled by Admin"
         back = InlineKeyboardMarkup(
             [[InlineKeyboardButton("🔙 Main Menu", callback_data="u_home")]]
         )
         txt = (
-            "🎁 *Referral Program*\n\n"
-            f"Earn *{bonus} BDT* for every valid new user who joins with your link!\n\n"
-            f"`{ref_link}`"
+            "🎁 *Referral Program*\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            f"• Status: {status_txt}\n\n"
+            f"🔗 Share your invite link:\n`{ref_link}`"
         )
         await safe_edit(query, txt, back)
         return
@@ -630,6 +689,120 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if data == "adm_panel":
         context.user_data.clear()
         await admin_cmd(update, context)
+        return
+
+    if data == "adm_tog_ref":
+        cur_val = get_setting("ref_enabled", "1")
+        set_setting("ref_enabled", "0" if cur_val == "1" else "1")
+        await admin_cmd(update, context)
+        return
+
+    if data == "adm_tog_pay":
+        cur_val = get_setting("auto_approve", "0")
+        set_setting("auto_approve", "1" if cur_val == "0" else "0")
+        await admin_cmd(update, context)
+        return
+
+    if data == "adm_pending":
+        with get_conn() as conn:
+            rows = conn.execute(
+                "SELECT id, user_id, method, amount, trx_id FROM transactions WHERE status = 'pending' ORDER BY id ASC LIMIT 5"
+            ).fetchall()
+
+        if not rows:
+            kb = InlineKeyboardMarkup(
+                [[InlineKeyboardButton("🔙 Admin Panel", callback_data="adm_panel")]]
+            )
+            await safe_edit(query, "✅ No pending transactions right now.", kb)
+            return
+
+        for r in rows:
+            kb = InlineKeyboardMarkup(
+                [
+                    [
+                        InlineKeyboardButton("✅ Approve", callback_data=f"trx_ok:{r['id']}"),
+                        InlineKeyboardButton("❌ Reject/Block", callback_data=f"trx_no:{r['id']}"),
+                    ]
+                ]
+            )
+            await query.message.reply_text(
+                text=(
+                    f"🧾 *Pending Transaction #{r['id']}*\n"
+                    f"• User ID: `{r['user_id']}`\n"
+                    f"• Method: *{r['method']}*\n"
+                    f"• Amount: *{float(r['amount']):.0f} BDT*\n"
+                    f"• TrxID: `{r['trx_id']}`"
+                ),
+                parse_mode="Markdown",
+                reply_markup=kb,
+            )
+        return
+
+    if data.startswith("trx_ok:") or data.startswith("trx_no:"):
+        approved = data.startswith("trx_ok:")
+        trx_row_id = int(data.split(":", 1)[1])
+
+        with get_conn() as conn:
+            row = conn.execute(
+                "SELECT user_id, amount, trx_id, status FROM transactions WHERE id = ?",
+                (trx_row_id,),
+            ).fetchone()
+
+            if not row or row["status"] != "pending":
+                await safe_edit(query, "⚠️ Transaction already processed.")
+                return
+
+            target_uid = row["user_id"]
+            amt = float(row["amount"])
+            trx_code = row["trx_id"]
+
+            if approved:
+                conn.execute(
+                    "UPDATE transactions SET status = 'approved' WHERE id = ?",
+                    (trx_row_id,),
+                )
+                conn.execute(
+                    "UPDATE users SET balance = balance + ? WHERE user_id = ?",
+                    (amt, target_uid),
+                )
+                conn.commit()
+                await safe_edit(
+                    query,
+                    f"✅ Approved `{trx_code}` (+{amt:.0f} BDT to `{target_uid}`).",
+                )
+                try:
+                    await context.bot.send_message(
+                        chat_id=target_uid,
+                        text=(
+                            f"✅ *Payment Verified & Added!*\n"
+                            f"• Amount: *+{amt:.0f} BDT*\n"
+                            f"• TrxID: `{trx_code}`"
+                        ),
+                        parse_mode="Markdown",
+                    )
+                except Exception:
+                    pass
+            else:
+                conn.execute(
+                    "UPDATE transactions SET status = 'rejected' WHERE id = ?",
+                    (trx_row_id,),
+                )
+                conn.commit()
+                await safe_edit(
+                    query,
+                    f"❌ Rejected & Blocked `{trx_code}` (No balance or key issued).",
+                )
+                try:
+                    await context.bot.send_message(
+                        chat_id=target_uid,
+                        text=(
+                            f"❌ *Invalid Transaction Rejected!*\n"
+                            f"TrxID `{trx_code}` was rejected. No balance or key was given."
+                        ),
+                        parse_mode="Markdown",
+                    )
+                except Exception:
+                    pass
         return
 
     if data == "adm_addkeys":
@@ -757,7 +930,7 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         await safe_edit(
             query,
-            "💵 *Add User Balance*\n\nSend in format:\n`USER_ID AMOUNT`\nExample: `123456789 200`",
+            "💵 *Add / Deduct User Balance*\n\nSend in format:\n`USER_ID AMOUNT`\nExample: `123456789 200` or `123456789 -50`",
             kb,
         )
         return
@@ -820,11 +993,11 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ==========================================
-# TEXT INPUT HANDLER FOR ADMIN FLOWS
+# TEXT INPUT HANDLER FOR USER & ADMIN FLOWS
 # ==========================================
 async def text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
-    if not user or not update.message or user.id != ADMIN_ID:
+    if not user or not update.message:
         return
 
     awaiting = context.user_data.get("awaiting")
@@ -832,128 +1005,11 @@ async def text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     text = (update.message.text or "").strip()
-    context.user_data.pop("awaiting", None)
 
-    if awaiting.startswith("add_keys:"):
-        tier = awaiting.split(":", 1)[1]
-        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
-        added = 0
-        with get_conn() as conn:
-            for k in lines:
-                cur = conn.execute(
-                    "INSERT OR IGNORE INTO keys_stock (tier, key_value) VALUES (?, ?)",
-                    (tier, k),
-                )
-                if cur.rowcount > 0:
-                    added += 1
-            conn.commit()
-        await update.message.reply_text(
-            f"✅ Added *{added}* new key(s) to *{tier.upper()}*.",
-            reply_markup=admin_panel_menu(),
-            parse_mode="Markdown",
-        )
-        return
-
-    if awaiting == "add_balance":
-        parts = text.split()
-        if len(parts) != 2:
-            await update.message.reply_text(
-                "⚠️ Invalid format. Use: `USER_ID AMOUNT`",
-                reply_markup=admin_panel_menu(),
-                parse_mode="Markdown",
-            )
-            return
+    # User payment flow: amount -> TrxID
+    if awaiting == "pay_amount":
         try:
-            uid = int(parts[0])
-            amt = float(parts[1])
-        except ValueError:
-            await update.message.reply_text(
-                "⚠️ Invalid numbers.",
-                reply_markup=admin_panel_menu(),
-            )
-            return
-
-        with get_conn() as conn:
-            cur = conn.execute(
-                "UPDATE users SET balance = balance + ? WHERE user_id = ?",
-                (amt, uid),
-            )
-            conn.commit()
-
-        if cur.rowcount == 0:
-            await update.message.reply_text(
-                f"⚠️ User `{uid}` not found.",
-                reply_markup=admin_panel_menu(),
-                parse_mode="Markdown",
-            )
-            return
-
-        await update.message.reply_text(
-            f"✅ Added *{amt:.0f} BDT* to user `{uid}`.",
-            reply_markup=admin_panel_menu(),
-            parse_mode="Markdown",
-        )
-        try:
-            await context.bot.send_message(
-                chat_id=uid,
-                text=f"💳 *{amt:.0f} BDT* has been added to your balance!",
-                parse_mode="Markdown",
-            )
-        except Exception:
-            pass
-        return
-
-    if awaiting.startswith("cfg:"):
-        cfg_key = awaiting.split(":", 1)[1]
-        set_setting(cfg_key, text)
-        await update.message.reply_text(
-            f"✅ Updated *{cfg_key}* to `{text}`.",
-            reply_markup=admin_panel_menu(),
-            parse_mode="Markdown",
-        )
-        return
-
-    if awaiting == "broadcast":
-        with get_conn() as conn:
-            users = conn.execute("SELECT user_id FROM users").fetchall()
-
-        sent = 0
-        for row in users:
-            try:
-                await context.bot.send_message(
-                    chat_id=row["user_id"],
-                    text=text,
-                    parse_mode="Markdown",
-                )
-                sent += 1
-            except Exception:
-                pass
-
-        await update.message.reply_text(
-            f"📣 Broadcast sent to *{sent}* / *{len(users)}* user(s).",
-            reply_markup=admin_panel_menu(),
-            parse_mode="Markdown",
-        )
-
-
-# ==========================================
-# MAIN ENTRYPOINT
-# ==========================================
-def main():
-    init_db()
-    start_keep_alive_server()
-
-    app = Application.builder().token(BOT_TOKEN).build()
-    app.add_handler(CommandHandler("start", start_cmd))
-    app.add_handler(CommandHandler("admin", admin_cmd))
-    app.add_handler(CommandHandler("addfile", addfile_cmd))
-    app.add_handler(CallbackQueryHandler(button_handler))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, text_handler))
-
-    logger.info("Dolphin Full Control Bot is running...")
-    app.run_polling(allowed_updates=Update.ALL_TYPES)
-
-
-if __name__ == "__main__":
-    main()
-    
+            amt = float(text)
+            if amt <= 0:
+                raise ValueError
+  
