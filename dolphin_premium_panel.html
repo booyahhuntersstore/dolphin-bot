@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>LOW PRICE DOLPHIN — প্রিমিয়াম কন্ট্রোল ও স্টোর</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Orbitron:wght@600;800&display=swap');
+
+  :root {
+    --bg: #070b14;
+    --card: rgba(15, 23, 42, 0.85);
+    --card-border: rgba(56, 189, 248, 0.22);
+    --btn-bg: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+    --btn-hover: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%);
+    --accent: #38bdf8;
+    --gold: #f59e0b;
+    --green: #10b981;
+    --red: #ef4444;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    background: radial-gradient(circle at top, #0f1e36 0%, #070b14 60%, #03050a 100%);
+    color: var(--text);
+    font-family: 'Hind Siliguri', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    padding: 12px;
+  }
+
+  .app-shell {
+    width: 100%;
+    max-width: 440px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-bottom: 32px;
+  }
+
+  /* Top Brand Header */
+  .brand-header {
+    background: linear-gradient(145deg, rgba(14, 165, 233, 0.16), rgba(15, 23, 42, 0.92));
+    border: 1px solid var(--card-border);
+    border-radius: 18px;
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(12px);
+  }
+
+  .brand-left { display: flex; align-items: center; gap: 11px; }
+  .brand-logo {
+    width: 44px; height: 44px; border-radius: 13px;
+    background: linear-gradient(135deg, #0284c7, #1d4ed8);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px; box-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
+  }
+  .brand-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 14px; font-weight: 800; letter-spacing: 0.6px;
+    background: linear-gradient(90deg, #fff, #38bdf8);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .brand-sub { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 5px; }
+  .dot-live { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .dot-maint { width: 8px; height: 8px; border-radius: 50%; background: var(--red); box-shadow: 0 0 8px var(--red); }
+
+  .bal-pill {
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    color: #34d399;
+    padding: 6px 11px;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  /* Message Card (Telegram Style) */
+  .msg-card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 18px;
+    padding: 16px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(14px);
+    animation: fadeIn 0.22s ease;
+  }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+  .divider {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(56, 189, 248, 0.45), transparent);
+    margin: 10px 0;
+  }
+
+  .card-title { font-size: 17px; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 8px; }
+  .card-text { font-size: 14px; color: #cbd5e1; line-height: 1.55; margin-top: 6px; }
+  .mono-badge {
+    display: inline-block; background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.3); color: #7dd3fc;
+    padding: 2px 8px; border-radius: 7px; font-family: monospace; font-size: 13px;
+  }
+
+  /* Telegram 2-Column Inline Button Grid */
+  .tg-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .tg-btn {
+    background: var(--btn-bg);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    color: #f1f5f9;
+    border-radius: 12px;
+    padding: 12px 10px;
+    font-family: 'Hind Siliguri', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: all 0.16s ease;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+    text-align: center;
+  }
+
+  .tg-btn:active { transform: scale(0.97); }
+  .tg-btn:hover { border-color: var(--accent); background: linear-gradient(135deg, #1e3a5f, #0f172a); }
+
+  .tg-btn.full { grid-column: span 2; }
+  .tg-btn.admin-btn {
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(180, 83, 9, 0.28));
+    border-color: rgba(245, 158, 11, 0.45);
+    color: #fcd34d;
+  }
+  .tg-btn.primary {
+    background: linear-gradient(135deg, #0284c7, #1d4ed8);
+    border-color: #38bdf8;
+    color: #fff;
+  }
+  .tg-btn.danger {
+    background: linear-gradient(135deg, rgba(239, 68, 68, 0.22), rgba(153, 27, 27, 0.3));
+    border-color: rgba(239, 68, 68, 0.45);
+    color: #fca5a5;
+  }
+
+  /* Forms & Inputs */
+  .field-group { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .field-label { font-size: 13px; color: #94a3b8; font-weight: 600; }
+  .inp, .sel {
+    width: 100%;
+    background: rgba(2, 6, 23, 0.75);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    border-radius: 11px;
+    padding: 11px 12px;
+    color: #fff;
+    font-family: 'Hind Siliguri', sans-serif;
+    font-size: 14px;
+    outline: none;
+  }
+  .inp:focus, .sel:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2); }
+
+  .list-item {
+    background: rgba(2, 6, 23, 0.6);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 12px;
+    padding: 11px 12px;
+    margin-top: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .list-item-title { font-size: 14px; font-weight: 700; color: #f8fafc; }
+  .list-item-sub { font-size: 12px; color: #94a3b8; }
+
+  .mini-btn {
+    padding: 6px 10px; border-radius: 9px; border: none;
+    font-family: 'Hind Siliguri', sans-serif; font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .mini-ok { background: #10b981; color: #022c22; }
+  .mini-del { background: #ef4444; color: #fff; }
+  .mini-blue { background: #38bdf8; color: #082f49; }
+
+  .maint-banner {
+    background: linear-gradient(135deg, rgba(239, 68, 68, 0.2), rgba(127, 29, 29, 0.35));
+    border: 1px solid rgba(239, 68, 68, 0.5);
+    border-radius: 14px;
+    padding: 12px;
+    text-align: center;
+    color: #fecaca;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .toast {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+    background: #0f172a; border: 1px solid var(--accent); color: #fff;
+    padding: 10px 16px; border-radius: 12px; font-size: 13px; font-weight: 600;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.6); z-index: 999; display: none;
+  }
+</style>
+</head>
+<body>
+
+<div class="app-shell">
+  <!-- Header -->
+  <div class="brand-header">
+    <div class="brand-left">
+      <div class="brand-logo">🐬</div>
+      <div>
+        <div class="brand-title" id="hdrBrand">LOW PRICE DOLPHIN</div>
+        <div class="brand-sub" id="hdrStatus">
+          <span class="dot-live"></span> <span>বট অনলাইন আছে</span>
+        </div>
+      </div>
+    </div>
+    <div class="bal-pill" id="hdrBalance">💰 ০ টাকা</div>
+  </div>
+
+  <!-- Maintenance Notice (if enabled) -->
+  <div class="maint-banner" id="maintBanner" style="display:none;">
+    🚧 বট এখন মেইনটেনেন্স মোডে আছে! কাজ শেষ হলে আবার চালু হবে।
+  </div>
+
+  <!-- Dynamic Screen Container -->
+  <div id="screenRoot"></div>
+</div>
+
+<div class="toast" id="toastBox"></div>
+
+<script>
+// ================= DEFAULT STATE & LOCALSTORAGE =================
+const STORAGE_KEY = "dolphin_premium_panel_v1";
+
+const defaultState = {
+  brandName: "LOW PRICE DOLPHIN",
+  user: { id: "7267150215", name: "ABDULLAH", balance: 1500, refCount: 3 },
+  settings: {
+    maintenance: false,
+    refEnabled: true,
+    refBonus: 10,
+    autoApprove: false,
+    customKeyMode: true,
+    keyPrefix: "DOLPHIN",
+    bkash: "017XXXXXXXX",
+    nagad: "018XXXXXXXX",
+    supportLink: "https://t.me/itzabdullah_82",
+    welcomeNote: "ইনস্ট্যান্ট কি, লেটেস্ট ফাইল ও দ্রুত ব্যালেন্স টপ-আপ।"
+  },
+  // যতগুলো খুশি আলাদা আলাদা প্যানেল নাম দিয়ে তৈরি করা যাবে
+  panels: [
+    {
+      id: "pnl_1",
+      name: "ডলফিন ভিআইপি প্যানেল",
+      desc: "অ্যান্টি-ব্যান মেইন আইডি সেফ প্রিমিয়াম প্যানেল",
+      prices: { "1d": 100, "3d": 250, "7d": 500, "15d": 900, "30d": 1500 },
+      keys: [
+        { code: "DOLPHIN-VIP-7D-991", tier: "7d", sold: false },
+        { code: "DOLPHIN-PRO-30D-772", tier: "30d", sold: false }
+      ]
+    },
+    {
+      id: "pnl_2",
+      name: "ফ্ল্যাশ হেডশট প্যানেল",
+      desc: "হাই-স্পিড স্মুথ পারফরম্যান্স প্যানেল",
+      prices: { "1d": 80, "3d": 200, "7d": 400, "15d": 750, "30d": 1200 },
+      keys: [
+        { code: "FLASH-HS-1D-401", tier: "1d", sold: false }
+      ]
+    }
+  ],
+  files: [
+    { id: "f_1", title: "Internal-5.2xx.apk", sector: "অ্যান্ড্রয়েড", size: "৫.৪ MB", url: "https://example.com/Internal-5.2xx.apk" },
+    { id: "f_2", title: "Free Fire MAX 2.133.1.apks", sector: "ফ্রি ফায়ার ম্যাক্স", size: "৩৯৬.৩ MB", url: "https://example.com/ffmax.apks" }
+  ],
+  pendingTrx: [
+    { id: "trx_101", userId: "7267150215", method: "বিকাশ", trxId: "8A7B9C2D1E" }
+  ],
+  orders: [],
+  users: [
+    { id: "7267150215", name: "ABDULLAH", balance: 1500 }
+  ]
+};
+
+let state = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null") || defaultState;
+let currentView = "home";
+let selectedPanelId = null;
+let selectedTier = null;
+let selectedPayMethod = null;
+
+function saveState() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  renderHeader();
+}
+
+function showToast(msg) {
+  const el = document.getElementById("toastBox");
+  el.textContent = msg;
+  el.style.display = "block";
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => { el.style.display = "none"; }, 2600);
+}
+
+function tierLabel(t) {
+  return { "1d": "১ দিন", "3d": "৩ দিন", "7d": "৭ দিন", "15d": "১৫ দিন", "30d": "৩০ দিন" }[t] || t;
+}
+
+function renderHeader() {
+  document.getElementById("hdrBrand").textContent = state.brandName;
+  document.getElementById("hdrBalance").textContent = `💰 ${state.user.balance} টাকা`;
+  const statusEl = document.getElementById("hdrStatus");
+  const maintBanner = document.getElementById("maintBanner");
+  if (state.settings.maintenance) {
+    statusEl.innerHTML = `<span class="dot-maint"></span> <span style="color:#fca5a5;">মেইনটেনেন্স চালু</span>`;
+    maintBanner.style.display = "block";
+  } else {
+    statusEl.innerHTML = `<span class="dot-live"></span> <span>বট অনলাইন আছে</span>`;
+    maintBanner.style.display = "none";
+  }
+}
+
+function go(view, extra = {}) {
+  if (extra.panelId !== undefined) selectedPanelId = extra.panelId;
+  if (extra.tier !== undefined) selectedTier = extra.tier;
+  if (extra.payMethod !== undefined) selectedPayMethod = extra.payMethod;
+  currentView = view;
+  render();
+}
+
+// ================= VIEWS =================
+function render() {
+  renderHeader();
+  const root = document.getElementById("screenRoot");
+
+  // 1. MAIN MENU (Exact layout from screenshot 2630)
+  if (currentView === "home") {
+    root.innerHTML = `
+      <div class="msg-card">
+        <div class="divider"></div>
+        <div class="card-title" style="justify-content:center;">🐬 ${state.brandName} 🐬</div>
+        <div class="divider"></div>
+        <div class="card-text">
+          👋 স্বাগতম, <b>${state.user.name}</b>!<br/>
+          🆔 আইডি: <span class="mono-badge">${state.user.id}</span><br/>
+          <i>${state.settings.welcomeNote}</i><br/><br/>
+          👇 নিচ থেকে অপশন বেছে নিন:
+        </div>
+        <div class="tg-grid">
+          <button class="tg-btn" onclick="go('files')">📁 লেটেস্ট ফাইল</button>
+          <button class="tg-btn" onclick="go('panels')">🛍 প্যানেল লিস্ট</button>
+          <button class="tg-btn" onclick="go('panels')">🔑 কি কিনুন</button>
+          <button class="tg-btn" onclick="go('addbal')">💳 ব্যালেন্স যোগ</button>
+          <button class="tg-btn" onclick="go('account')">👤 একাউন্ট</button>
+          <button class="tg-btn" onclick="go('ref')">🎁 রেফার ও সাপোর্ট</button>
+          <button class="tg-btn full admin-btn" onclick="go('admin')">⚙️ অ্যাডমিন কন্ট্রোল প্যানেল</button>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // 2. LATEST FILES
+  if (currentView === "files") {
+    const listHtml = state.files.length
+      ? state.files.map(f => `
+          <div class="list-item">
+            <div>
+              <div class="list-item-title">📄 ${f.title}</div>
+              <div class="list-item-sub">সেক্টর: ${f.sector} • সাইজ: ${f.size}</div>
+            </div>
+            <a href="${f.url}" target="_blank" class="mini-btn mini-blue" style="text-decoration:none;">⬇️ ডাউনলোড</a>
+          </div>
+        `).join("")
+      : `<div class="card-text">এই মুহূর্তে কোনো ফাইল নেই।</div>`;
+
+    root.innerHTML = `
+      <div class="msg-card">
+        <div class="card-title">📁 লেটেস্ট ফাইল</div>
+        <div class="card-text">নিচে আপনার প্রয়োজনীয় ফাইল ডাউনলোড করুন:</div>
+        ${listHtml}
+        <div class="tg-grid">
+          <button class="tg-btn full" onclick="go('home')">🔙 মূল মেনু</button>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // 3. PANELS LIST (Multiple Custom Panels)
+  if (currentView === "panels") {
+    if (state.settings.maintenance) {
+      root.innerHTML = `
+        <div class="msg-card">
+          <div class="card-title">🚧 মেইনটেনেন্স চলছে</div>
+          <div class="card-text">বট এখন মেইনটেনেন্স মোডে আছে। কাজ শেষ হলে আবার প্যানেল ও কি কিনতে পারবেন।</div>
+          <div class="tg-grid"><button class="tg-btn full" onclick="go('home')">🔙 মূল মেনু</button></div>
+        </div>
+      `;
+      return;
+    }
+
+    const panelBtns = state.panels.map(p => `
+      <button class="tg-btn full" onclick="go('panel_detail', { panelId: '${p.id}' })">
+        🛡 ${p.name}
+      </button>
+    `).join("");
+
+    root.innerHTML = `
+      <div class="msg-card">
+        <div class="card-title">🛍 প্যানেল সিলেক্ট করুন</div>
+        <div class="card-text">আপনি যে প্যানেলের কি কিনতে চান, নিচে থেকে সেই প্যানেল বেছে নিন:</div>
+        <div class="tg-grid">
+          ${panelBtns || '<div class="card-text">কোনো প্যানেল যোগ করা হয়নি।</div>'}
+          <button class="tg-btn full" onclick="go('home')">🔙 মূল মেনু</button>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // 4. PANEL DETAIL & TIER PRICES
+  if (currentView === "panel_detail") {
+    const panel = state.panels.find(p => p.id === selectedPanelId);
+    if (!panel) return go("panels");
+
+    const tiers = ["1d", "3d", "7d", "15d", "30d"];
+    const tierBtns = tiers.map(t => {
+      const price = panel.prices[t] || 0;
+      return `
+        <button class="tg-btn full" onclick="startBuyKey('${panel.id}', '${t}')">
+          🔑 ${tierLabel(t)} — ${price} টাকা
+        </button>
+      `;
+    }).join("");
+
+    root.innerHTML = `
+      <div class="msg-card">
+        <div class="card-title">🛡 ${panel.name}</div>
+        <div class="card-text">${panel.desc || "প্রিমিয়াম প্যানেল অ্যাক্সেস"}</div>
+        <div class="divider"></div>
+        <div class="card-text">নিচ থেকে মেয়াদ সিলেক্ট করুন:</div>
+        <div class="tg-grid">
+          ${tierBtns}
+          <button class="tg-btn full" onclick="go('panels')">🔙 প্যানেল লিস্ট</button>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // 5. CUSTOM KEY GENERATOR INPUT
+  if (currentView === "custom_key_input") {
+    const panel = state.panels.find(p => p.id === selectedPanelId);
+    if (!panel) return go("panels");
+    const price = panel.prices[selectedTier] || 0;
+
+    root.innerHTML = `
+      <div class="msg-card">
+        <div class="card-title">✍️ নিজের নামে কি তৈরি করুন</div>
+        <div class="card-text">
+          • প্যানেল: <b>${panel.name}</b><br/>
+          • মেয়াদ: <b>${tierLabel(selectedTier)}</b> (${price} টাকা)<br/>
+          নিচে আপনার নাম বা পছন্দের শব্দ লিখুন (যেমন: <span class="mono-badge">ABDULLAH</span>):
+        </div>
+        <div class="field-group">
+          <input class="inp" id="customWordInp" placeholder="আপনার নাম লিখুন (৩-১৬ অক্ষর)" maxlength="16" />
+        </div>
+        <div class="tg-grid">
+          <button class="tg-btn primary full" onclick="confirmCustomKey()">✅ কি তৈরি ও কনফার্ম করুন</button>
+          <button class="tg-btn full" onclick="go('panel_detail', { panelId: '${panel.id}' })">🔙 বাতিল</button>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // 6. ADD BALANCE (Only TrxID asked)
+  if (currentView === "addbal") {
+    if (!selectedPayMethod) {
+      root.innerHTML = `
+        <div class="msg-card">
+          <div class="card-title">💳 ব্যালেন্স যোগ করুন</div>
+          <div class="card-text">পেমেন্ট মেথড সিলেক্ট করুন:</div>
+          <div class="tg-grid">
+            <button class="tg-btn" onclick="go('addbal', { payMethod: 'বিকাশ' })">📲 বিকাশ</button>
+            <button class="tg-btn" onclick="go('addbal', { payMethod: 'নগদ' })">📲 নগদ</button>
+            <button class="tg-btn full" onclick="go('home')">🔙 মূল মেনু</button>
+          </div>
+        </div>
+      `;
+    } else {
+      const num = selectedPayMethod === "বিকাশ" ? state.settings.bkash : state.settings.nagad;
+      root.innerHTML = `
+        <div class="msg-card">
+          <div class="card-title">📲 ${selectedPayMethod} সেন্ড মানি</div>
+          <div class="card-text">
+            নম্বর: <span class="mono-badge">${num}</span><br/><br/>
+            টাকা পাঠানোর পর নিচে শুধু <b>TrxID</b> দিন (৮–১৫টি অক্ষর ও নম্বর মিলিয়ে, যেমন: <span class="mono-badge">8A7B9C2D1E</span>):
+          </div>
+          <div class="field-group">
+            <input class="inp" id="trxInput" placeholder="TrxID লিখুন..." maxlength="15" />
+          </div>
+          <div class="tg-grid">
+            <button class="tg-btn primary full" onclick="submitTrx()">✅ TrxID জমা দিন</button>
+            <button class="tg-btn full" onclick="go('addbal', { payMethod: null })">🔙 বাতিল</button>
+          </div>
+        </div>
+      `;
+    }
+    return;
+  }
+
+  // 7. USER ACCOUNT
+  if (currentView === "account") {
+    const ordHtml = state.orders.length
+      ? state.orders.map(o => `
+          <div class="list-item">
+            <div>
+              <div class="list-item-title">🔑 ${o.panelName} (${tierLabel(o.tier)})</div>
+              <div class="list-item-sub">কি: <span class="mono-badge">${o.key}</span> • ${o.amount} টাকা</div>
+            </div>
+          </div>
+        `).join("")
+      : `<div class="card-text">এখনো কোনো কি কেনা হয়নি।</div>`;
+
+    root.innerHTML = `
+      <div class="msg-card">
+        <div class="card-title">👤 আমার একাউন্ট</div>
+        <div class="card-text">
+          • আইডি: <span class="mono-badge">${state.user.id}</span><br/>
+          • বর্তমান ব্যালেন্স: <b>${state.user.balance} টাকা</b><br/>
+          • মোট রেফারেল: <b>${state.user.refCount} জন</b>
+        </div>
+        <div class="divider"></div>
+        <div class="card-title" style="font-size:15px;">🧾 কেনা কি ও অর্ডার</div>
+        ${ordHtml}
+        <div class="tg-grid">
+          <button class="tg-btn full" onclick="go('home')">🔙 মূল মেনু</button>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // 8. REFERRAL & SUPPORT
+  if (currentView === "ref") {
+    const st = state.settings.refEnabled ? "🟢 চালু" : "🔴 বন্ধ";
+    root.innerHTML = `
+      <div class="msg-card">
+        <div class="card-title">🎁 রেফারেল ও সাপোর্ট</div>
+        <div class="card-text">
+          • রেফার স্ট্যাটাস: <b>${st}</b><br/>
+          • বোনাস: <b>১টি রেফারে ${state.settings.refBonus} টাকা পাবে</b><br/>
+          • আপনার ইনভাইট লিংক:<br/>
+          <span class="mono-badge" style="margin-top:4px;word-break:break-all;">https://t.me/LowPriceDolphinBot?start=ref_${state.user.id}</span>
+        </div>
+        <div class="tg-grid">
+          <a href="${state.settings.supportLink}" target="_blank" class="tg-btn full" style="text-decoration:none;">💬 সাপোর্ট</a>
+          <button class="tg-btn full" onclick="go('home')">🔙 মূল মেনু</button>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // ================= 9. ADMIN CONTROL PANEL (Screenshot 2629 Layout) =================
+  if (currentView === "admin") {
+    const totalStock = state.panels.reduce((acc, p) => acc + p.keys.filter(k => !k.sold).length, 0);
+    const totalSold = state.orders.length;
+    const keyModeTxt = state.settings.customKeyMode ? "✍️ কাস্টম" : "📦 স্টক";
+    const refTxt = state.settings.refEnabled ? "🟢 চালু" : "🔴 বন্ধ";
+    const maintTxt = state.settings.maintenance ? "🔴 চালু" : "🟢 বন্ধ";
+
+    root.innerHTML = `
+      <div class="msg-card">
+        <div class="card-title">🛠 অ্যাডমিন কন্ট্রোল প্যানেল</div>
+        <div class="divider"></div>
+        <div class="card-text">
+          • প্যানেল: <b>${state.panels.length}টি</b> | ফাইল: <b>${state.files.length}টি</b><br/>
+          • কি মোড: <b>${state.settings.customKeyMode ? "কাস্টম নামের কি" : "স্টক কি"}</b> (প্রিফিক্স: <span class="mono-badge">${state.settings.keyPrefix}</span>)<br/>
+          • কি: <b>${totalStock} বাকি / ${totalSold} বিক্রি</b> | পেন্ডিং: <b>${state.pendingTrx.length}</b>
+        </div>
+        <div class="tg-grid">
+          <button class="tg-btn" onclick="go('adm_panels')">🛡 প্যানেল তৈরি/ম্যানেজ</button>
+          <button class="tg-btn" onclick="go('adm_prices')">💲 প্রাইস সেট করুন</button>
+          <button class="tg-btn" onclick="go('adm_keys')">➕ কি যোগ / স্টক</button>
+          <button class="tg-btn" onclick="go('adm_files')">📁 ফাইল যোগ/ডিলিট</button>
+          <button class="tg-btn" onclick="go('adm_pending')">🧾 পেন্ডিং (${state.pendingTrx.length})</button>
+          <button class="tg-btn" onclick="go('adm_balance')">💵 ব্যালেন্স দিন</button>
+          <button class="tg-btn" onclick="toggleKeyMode()">✍️ কি মোড: ${keyModeTxt}</button>
+          <button class="tg-btn" onclick="toggleRef()">🎁 রেফার: ${refTxt}</button>
+          <button class="tg-btn" onclick="toggleMaint()">🚧 মেইনটেনেন্স: ${maintTxt}</button>
+          <button class="tg-btn" onclick="go('adm_settings')">⚙️ সেটিংস ও রেফার</button>
+          <button class="tg-btn" onclick="go('adm_broadcast')">📣 ব্রডকাস্ট</button>
+          <button class="tg-btn" onclick="go('home')">🔙 মূল মেনু</button>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // ADMIN: CREATE / DELETE PANELS
+  if (currentView === "adm_panels") {
+    const pList = state.panels.map(p => `
+      <div class="list-item">
+        <div>
+          <div class="list-item-title">🛡 ${p.name}</div>
+          <div class="list-item-sub">১দিন: ${p.prices["1d"]}৳ | ৭দিন: ${p.prices["7d"]}৳ | ৩০দিন: ${p.prices["30d"]}৳</div>
+        </div>
+        <button class="mini-btn mini-del" onclick="deletePanel('${p.id}')">ডিলিট</button>
+      </div>
+    `).join("");
+
+    root.innerHTML = `
+      <div class="msg-card">
+        <div class="card-title">🛡 নতুন প্যানেল তৈরি করুন</div>
+        <div class="card-text">যতগুলো খুশি আলাদা নাম দিয়ে প্যানেল তৈরি করতে পারবেন:</div>
+        <div class="field-group">
+          <input class="inp" id="newPnlName" placeholder="প্যানেলের নাম (যেমন: আলফা ভিআইপি প্যানেল)" />
+          <input class="inp" id="newPnlDesc" placeholder="প্যানেলের বিবরণ (যেমন: মেইন আইডি সেফ)" />
+        </div>
+        <div class="tg-grid">
+          <button class="tg-btn primary full" onclick="createNewPanel()">➕ প্যানেল তৈরি করুন</button>
+        </div>
+        <div class="divider"></div>
+        <div class="card-title" style="font-size:15px;">📋 বর্তমান প্যানেলসমূহ (${state.panels.length}টি)</div>
+        ${pList}
+        <div class="tg-grid">
+          <button class="tg-btn full" onclick="go('admin')">🔙 অ্যাডমিন প্যানেল</button>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // ADMIN: SET PANEL PRICES
+  if (currentView === "adm_prices") {
+    const targetPnl = state.panels.find(p => p.id === selectedPanelId) || state.panels[0];
+    if (!targetPnl) {
+      root.innerHTML = `<div class="msg-card"><div class="card-text">আগে একটি প্যানেল তৈরি করুন।</div><button class="tg-btn full" onclick="go('admin')">🔙 পেছনে</button></div>`;
+      return;
+    }
+    selectedPanelId = targetPnl.id;
+    const opts = state.panels.map(p => `<option value="${p.id}" ${p.id === targetPnl.id ? "selected" : ""}>${p.name}</option>`).join("");
+
+    root.innerHTML = `
+      <div class="msg-card">
+        <div class="card-title">💲 প্যানেলের প্রাইস সেট করুন</div>
+        <div class="field-group">
+          <label class="field-label">প্যানেল সিলেক্ট করুন:</label>
+          <select class="sel" onchange="go('adm_prices', { panelId: this.value })">${opts}</select>
+          <label class="field-label">১ দিনের দাম (টাকা):</label>
+          <input class="inp" type="number" id="pr_1d" value="${targetPnl.prices["1d"]}" />
+          <label class="field-label">৩ দিনের দাম (টাকা):</label>
+          <input class="inp" type="number" id="pr_3d" value="${targetPnl.prices["3d"]}" />
+          <label class="field-label">৭ দিনের দাম (টাকা):</label>
+          <input class="inp" type="number" id="pr_7d" value="${targetPnl.prices["7d"]}" />
+          <label class="field-label">১৫ দিনের দাম (টাকা):</label>
+          <input class="inp" type="number" id="pr_15d" value="${targetPnl.prices["15d"]}" />
+          <label class="field-label">৩০ দিনের দাম (টাকা):</label>
+          <input class="inp" type="number" id="pr_30d" value="${targetPnl.prices["30d"]}" />
+        </div>
+        <div class="tg-grid">
+          <button class="tg-btn primary full" onclick="savePanelPrices()">💾 প্রাইস সেভ করুন</button>
+          <button class="tg-btn full" onclick="go('admin')">🔙 অ্যাডমিন প্যানেল</button>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // ADMIN: ADD KEYS & VIEW STOCK
+  if (currentView === "adm_keys") {
+    const targetPnl = state.panels.find(p => p.id === selectedPanelId) || state.panels[0];
+    if (!targetPnl) return go("adm_panels");
+    selectedPanelId = targetPnl.id;
+    const opts = state.panels.map(p => `<option value="${p.id}" ${p.id === targetPnl.id ? "selected" : ""}>${p.name}</option>`).join("");
+
+    const stockHtml = targetPnl.keys.length
+      ? targetPnl.keys.map((k, idx) => `
+          <div class="list-item">
+            <div>
+              <div class="list-item-title"><span class="mono-badge">${k.code}</span></div>
+              <div class="list-item-sub">মেয়াদ: ${tierLabel(k.tier)} • ${k.sold ? "🔴 বিক্রি হয়েছে" : "🟢 বাকি আছে"}</div>
+            </div>
+            <button class="mini-btn mini-del" onclick="deleteKey(${idx})">ডিলিট</button>
+          </div>
+        `).join("")
+      : `<div class="card-text">এই প্যানেলে কোনো স্টক কি নেই।</div>`;
+
+    root.innerHTML = `
+      <div class="msg-card">
+        <div class="card-title">➕ প্যানেলে কি যোগ করুন</div>
+        <div class="field-group">
+          <label class="field-label">প্যানেল বেছে নিন:</label>
+          <select class="sel" onchange="go('adm_keys', { panelId: this.value })">${opts}</select>
+          <label class="field-label">মেয়াদ সিলেক্ট করুন:</label>
+          <select class="sel" id="addKeyTier">
+            <option value="1d">১ দিন</option>
+            <option value="3d">৩ দিন</option>
+            <option value="7d" selected>৭ দিন</option>
+            <option value="15d">১৫ দিন</option>
+            <option value="30d">৩০ দিন</option>
+          </select>
+          <label class="field-label">কি কোড লিখুন:</label>
+          <input class="inp" id="newKeyCode" placeholder="যেমন: DOLPHIN-PRO-7D-888" />
+        </div>
+        <div class="tg-grid">
+          <button class="tg-btn primary full" onclick="addKeyToPanel()">➕ কি যোগ করুন</button>
+        </div>
+        <div class="divider"></div>
+        <div class="card-title" style="font-size:15px;">🔑 বর্তমান স্টক (${targetPnl.keys.length}টি)</div>
+        ${stockHtml}
+        <div class="tg-grid">
+          <button class="tg-btn full" onclick="go('admin')">🔙 অ্যাডমিন প্যানেল</button>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // ADMIN: FILES
+  if (currentView === "adm_files") {
+    const fList = state.files.map(f => `
+      <div class="list-item">
+        <div>
+          <div class="list-item-title">📄 ${f.title}</div>
+          <div class="list-item-sub">${f.sector} • ${f.size}</div>
+        </div>
+        <button class="mini-btn mini-del" onclick="deleteFile('${f.id}')">ডিলিট</button>
+      </div>
+    `).join("");
+
+    root.innerHTML = `
+      <div class="msg-card">
+        <div class="card-title">📁 ফাইল যোগ ও ডিলিট</div>
+        <div class="field-group">
+          <input class="inp" id="fTitle" placeholder="ফাইলের নাম (যেমন: VIP-Panel-v5.apk)" />
+          <input class="inp" id="fSector" placeholder="সেক্টর (যেমন: অ্যান্ড্রয়েড)" />
+          <input class="inp" id="fSize" placeholder="সাইজ (যেমন: ১২.৫ MB)" />
+          <input class="inp" id="fUrl" placeholder="ডাউনলোড লিংক (https://...)" />
+        </div>
+        <div class="tg-grid">
+          <button class="tg-btn primary full" onclick="addNewFile()">➕ ফাইল যোগ করুন</button>
+        </div>
+        <div class="divider"></div>
+        ${fList}
+        <div class="tg-grid">
+          <button class="tg-btn full" onclick="go('admin')">🔙 অ্যাডমিন প্যানেল</button>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // ADMIN: PENDING TRX
+  if (currentView === "adm_pending") {
+    const pList = state.pendingTrx.length
+      ? state.pendingTrx.map(t => `
+          <div class="list-item" style="flex-direction:column; align-items:stretch;">
+            <div>
+              <div class="list-item-title">🧾 ${t.method} • TrxID: <span class="mono-badge">${t.trxId}</span></div>
+              <div class="list-item-sub">ইউজার আইডি: ${t.userId}</div>
+            </div>
+            <div style="display:flex; gap:6px; margin-top:6px;">
+              <input class="inp" type="number" id="amt_${t.id}" placeholder="টাকার পরিমাণ (যেমন: 500)" style="padding:7px 10px;" />
+              <button class="mini-btn mini-ok" onclick="approveTrx('${t.id}')">✅ অনুমোদন</button>
+              <button class="mini-btn mini-del" onclick="rejectTrx('${t.id}')">❌ বাতিল</button>
+            </div>
+          </div>
+        `).join("")
+      : `<div class="card-text">কোনো পেন্ডিং রিকোয়েস্ট নেই।</div>`;
+
+    root.innerHTML = `
+      <div class="msg-card">
+        <div class="card-title">🧾 পেন্ডিং পেমেন্ট রিকোয়েস্ট</div>
+        ${pList}
+        <div class="tg-grid">
+          <button class="tg-btn full" onclick="go('admin')">🔙 অ্যাডমিন প্যানেল</button>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // ADMIN: ADD BALANCE DIRECTLY
+  if (currentView === "adm_balance") {
+    root.innerHTML = `
+      <div class="msg-card">
+        <div class="card-title">💵 ইউজারকে ব্যালেন্স দিন</div>
+        <div class="field-group">
+          <label class="field-label">ইউজার আইডি:</label>
+          <input class="inp" id="balUid" value="${state.user.id}" />
+          <label class="field-label">টাকার পরিমাণ (কমাতে চাইলে - লিখুন):</label>
+          <input class="inp" type="number" id="balAmt" placeholder="যেমন: 500" />
+        </div>
+        <div class="tg-grid">
+          <button class="tg-btn primary full" onclick="adminAddBalance()">✅ ব্যালেন্স আপডেট করুন</button>
+          <button class="tg-btn full" onclick="go('admin')">🔙 অ্যাডমিন প্যানেল</button>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // ADMIN: SETTINGS & REFERRAL
+  if (currentView === "adm_settings") {
+    root.innerHTML = `
+      <div class="msg-card">
+        <div class="card-title">⚙️ সেটিংস ও রেফারেল কন্ট্রোল</div>
+        <div class="field-group">
+          <label class="field-label">বট / শপের নাম:</label>
+          <input class="inp" id="cfgBrand" value="${state.brandName}" />
+          <label class="field-label">কাস্টম কি প্রিফিক্স:</label>
+          <input class="inp" id="cfgPrefix" value="${state.settings.keyPrefix}" />
+          <label class="field-label">প্রতি রেফার বোনাস (টাকা):</label>
+          <input class="inp" type="number" id="cfgRefBonus" value="${state.settings.refBonus}" />
+          <label class="field-label">বিকাশ নম্বর:</label>
+          <input class="inp" id="cfgBkash" value="${state.settings.bkash}" />
+          <label class="field-label">নগদ নম্বর:</label>
+          <input class="inp" id="cfgNagad" value="${state.settings.nagad}" />
+          <label class="field-label">সাপোর্ট লিংক:</label>
+          <input class="inp" id="cfgSupport" value="${state.settings.supportLink}" />
+          <label class="field-label">হোম ব্যানার নোট:</label>
+          <input class="inp" id="cfgNote" value="${state.settings.welcomeNote}" />
+        </div>
+        <div class="tg-grid">
+          <button class="tg-btn primary full" onclick="saveSettings()">💾 সব সেটিংস সেভ করুন</button>
+          <button class="tg-btn full" onclick="go('admin')">🔙 অ্যাডমিন প্যানেল</button>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // ADMIN: BROADCAST
+  if (currentView === "adm_broadcast") {
+    root.innerHTML = `
+      <div class="msg-card">
+        <div class="card-title">📣 ব্রডকাস্ট মেসেজ</div>
+        <div class="card-text">সব ইউজারকে একসাথে নোটিশ বা আপডেট পাঠান:</div>
+        <div class="field-group">
+          <input class="inp" id="bcastMsg" placeholder="আপনার মেসেজ লিখুন..." />
+        </div>
+        <div class="tg-grid">
+          <button class="tg-btn primary full" onclick="sendBroadcast()">🚀 মেসেজ পাঠান</button>
+          <button class="tg-btn full" onclick="go('admin')">🔙 অ্যাডমিন প্যানেল</button>
+        </div>
+      </div>
+    `;
+    return;
+  }
+}
+
+// ================= ACTIONS =================
+function startBuyKey(panelId, tier) {
+  const panel = state.panels.find(p => p.id === panelId);
+  if (!panel) return;
+  const price = Number(panel.prices[tier] || 0);
+
+  if (state.user.balance < price) {
+    showToast(`❌ ব্যালেন্স কম! প্রয়োজন ${price} টাকা`);
+    return;
+  }
+
+  if (state.settings.customKeyMode) {
+    go("custom_key_input", { panelId, tier });
+  } else {
+    const stockKey = panel.keys.find(k => k.tier === tier && !k.sold);
+    if (!stockKey) {
+      showToast("⚠️ এই মেয়াদের কি স্টকে নেই!");
+      return;
+    }
+    stockKey.sold = true;
+    state.user.balance -= price;
+    state.orders.unshift({ panelName: panel.name, tier, key: stockKey.code, amount: price });
+    saveState();
+    showToast(`✅ কি ডেলিভারি হয়েছে: ${stockKey.code}`);
+    go("account");
+  }
+}
+
+function confirmCustomKey() {
+  const panel = state.panels.find(p => p.id === selectedPanelId);
+  if (!panel) return;
+  const raw = (document.getElementById("customWordInp").value || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+  if (raw.length < 3) {
+    showToast("⚠️ অন্তত ৩টি অক্ষর বা নম্বর লিখুন!");
+    return;
+  }
+  const price = Number(panel.prices[selectedTier] || 0);
+  if (state.user.balance < price) {
+    showToast("❌ পর্যাপ্ত ব্যালেন্স নেই!");
+    return;
+  }
+  const finalKey = `${state.settings.keyPrefix}-${raw}-${selectedTier.toUpperCase()}`;
+  state.user.balance -= price;
+  state.orders.unshift({ panelName: panel.name, tier: selectedTier, key: finalKey, amount: price });
+  saveState();
+  showToast(`✅ কি তৈরি হয়েছে: ${finalKey}`);
+  go("account");
+}
+
+function submitTrx() {
+  const trx = (document.getElementById("trxInput").value || "").trim().toUpperCase();
+  if (!/^[A-Z0-9]{8,15}$/.test(trx) || !/[A-Z]/.test(trx) || !/[0-9]/.test(trx)) {
+    showToast("🚫 সঠিক TrxID দিন (৮-১৫ অক্ষর ও নম্বর)");
+    return;
+  }
+  state.pendingTrx.unshift({
+    id: "trx_" + Date.now(),
+    userId: state.user.id,
+    method: selectedPayMethod,
+    trxId: trx
+  });
+  selectedPayMethod = null;
+  saveState();
+  showToast("⏳ TrxID ভেরিফিকেশনের জন্য পাঠানো হয়েছে!");
+  go("home");
+}
+
+function createNewPanel() {
+  const name = (document.getElementById("newPnlName").value || "").trim();
+  const desc = (document.getElementById("newPnlDesc").value || "").trim();
+  if (!name) return showToast("⚠️ প্যানেলের নাম লিখুন!");
+  state.panels.push({
+    id: "pnl_" + Date.now(),
+    name,
+    desc: desc || "প্রিমিয়াম কাস্টম প্যানেল",
+    prices: { "1d": 100, "3d": 250, "7d": 500, "15d": 900, "30d": 1500 },
+    keys: []
+  });
+  saveState();
+  showToast(`✅ "${name}" প্যানেল তৈরি হয়েছে!`);
+  render();
+}
+
+function deletePanel(id) {
+  state.panels = state.panels.filter(p => p.id !== id);
+  saveState();
+  showToast("🗑 প্যানেল ডিলিট হয়েছে");
+  render();
+}
+
+function savePanelPrices() {
+  const panel = state.panels.find(p => p.id === selectedPanelId);
+  if (!panel) return;
+  ["1d", "3d", "7d", "15d", "30d"].forEach(t => {
+    panel.prices[t] = Number(document.getElementById("pr_" + t).value || 0);
+  });
+  saveState();
+  showToast("💾 প্যানেলের প্রাইস আপডেট হয়েছে!");
+}
+
+function addKeyToPanel() {
+  const panel = state.panels.find(p => p.id === selectedPanelId);
+  if (!panel) return;
+  const tier = document.getElementById("addKeyTier").value;
+  const code = (document.getElementById("newKeyCode").value || "").trim();
+  if (!code) return showToast("⚠️ কি কোড লিখুন!");
+  panel.keys.unshift({ code, tier, sold: false });
+  saveState();
+  showToast("✅ কি যোগ হয়েছে!");
+  render();
+}
+
+function deleteKey(idx) {
+  const panel = state.panels.find(p => p.id === selectedPanelId);
+  if (!panel) return;
+  panel.keys.splice(idx, 1);
+  saveState();
+  showToast("🗑 কি ডিলিট হয়েছে");
+  render();
+}
+
+function addNewFile() {
+  const title = (document.getElementById("fTitle").value || "").trim();
+  const sector = (document.getElementById("fSector").value || "সাধারণ").trim();
+  const size = (document.getElementById("fSize").value || "N/A").trim();
+  const url = (document.getElementById("fUrl").value || "#").trim();
+  if (!title) return showToast("⚠️ ফাইলের নাম দিন!");
+  state.files.unshift({ id: "f_" + Date.now(), title, sector, size, url });
+  saveState();
+  showToast("✅ নতুন ফাইল যোগ হয়েছে!");
+  render();
+}
+
+function deleteFile(id) {
+  state.files = state.files.filter(f => f.id !== id);
+  saveState();
+  showToast("🗑 ফাইল ডিলিট হয়েছে");
+  render();
+}
+
+function approveTrx(id) {
+  const amt = Number(document.getElementById("amt_" + id).value || 0);
+  if (amt <= 0) return showToast("⚠️ টাকার পরিমাণ লিখুন!");
+  state.pendingTrx = state.pendingTrx.filter(t => t.id !== id);
+  state.user.balance += amt;
+  saveState();
+  showToast(`✅ ${amt} টাকা ব্যালেন্স যোগ হয়েছে!`);
+  render();
+}
+
+function rejectTrx(id) {
+  state.pendingTrx = state.pendingTrx.filter(t => t.id !== id);
+  saveState();
+  showToast("❌ রিকোয়েস্ট বাতিল করা হয়েছে");
+  render();
+}
+
+function adminAddBalance() {
+  const amt = Number(document.getElementById("balAmt").value || 0);
+  if (!amt) return showToast("⚠️ সঠিক পরিমাণ লিখুন!");
+  state.user.balance += amt;
+  saveState();
+  showToast(`✅ ব্যালেন্স ${amt} টাকা আপডেট হয়েছে!`);
+}
+
+function toggleKeyMode() {
+  state.settings.customKeyMode = !state.settings.customKeyMode;
+  saveState();
+  render();
+}
+
+function toggleRef() {
+  state.settings.refEnabled = !state.settings.refEnabled;
+  saveState();
+  render();
+}
+
+function toggleMaint() {
+  state.settings.maintenance = !state.settings.maintenance;
+  saveState();
+  showToast(state.settings.maintenance ? "🚧 মেইনটেনেন্স চালু হয়েছে" : "✅ বট অনলাইন হয়েছে");
+  render();
+}
+
+function saveSettings() {
+  state.brandName = document.getElementById("cfgBrand").value.trim() || state.brandName;
+  state.settings.keyPrefix = document.getElementById("cfgPrefix").value.trim().toUpperCase() || "DOLPHIN";
+  state.settings.refBonus = Number(document.getElementById("cfgRefBonus").value || 0);
+  state.settings.bkash = document.getElementById("cfgBkash").value.trim();
+  state.settings.nagad = document.getElementById("cfgNagad").value.trim();
+  state.settings.supportLink = document.getElementById("cfgSupport").value.trim();
+  state.settings.welcomeNote = document.getElementById("cfgNote").value.trim();
+  saveState();
+  showToast("💾 সব সেটিংস সেভ হয়েছে!");
+}
+
+function sendBroadcast() {
+  const msg = (document.getElementById("bcastMsg").value || "").trim();
+  if (!msg) return showToast("⚠️ মেসেজ লিখুন!");
+  showToast(`📣 সব ইউজারকে পাঠানো হয়েছে: "${msg}"`);
+  document.getElementById("bcastMsg").value = "";
+}
+
+render();
+</script>
+</body>
+</html>
